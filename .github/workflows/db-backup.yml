@@ -52,7 +52,9 @@ jobs:
         run: |
           image=$(bash .github/scripts/tool-image.sh postgres)
           docker run -d --name scratch -e POSTGRES_PASSWORD=scratch "$image"
-          timeout 60 sh -c 'until docker exec scratch pg_isready -U postgres; do sleep 1; done'
+          # The image's entrypoint first runs a temporary server on the socket only, then restarts it; waiting on TCP
+          # (which only the final server listens on) avoids restoring into the one that is about to stop
+          timeout 60 sh -c 'until docker exec scratch pg_isready -U postgres -h 127.0.0.1; do sleep 1; done'
           docker exec -i scratch pg_restore --username=postgres --dbname=postgres --no-owner --exit-on-error < "$DUMP"
           count() { docker exec scratch psql -U postgres -tAc "select count(*) from $1"; }
           migrations=$(count flyway_schema_history)
