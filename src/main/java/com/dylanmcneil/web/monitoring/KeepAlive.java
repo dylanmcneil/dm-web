@@ -18,7 +18,8 @@ import java.time.Duration;
  * Keeps Render's free plan from putting the app to sleep, which it does after 15 minutes without a request from
  * outside. Every few minutes the app calls its own health check at its public address, so the request comes in
  * through Render like a visitor's would. The health check is left out of the access log and the request metrics, so
- * this adds nothing to the Visitors or Metrics tabs.
+ * this adds nothing to the Visitors or Metrics tabs. It calls the liveness probe, which does not touch the database,
+ * so the database can still sleep while nobody visits.
  * <p>
  * Awake all the time, one free service uses about 744 of the 750 free instance hours Render gives an account each
  * month. Off unless {@code site.keep-alive.enabled} is set (KEEP_ALIVE=true in render.yaml).
@@ -38,7 +39,7 @@ public class KeepAlive {
 			.build();
 
 	public KeepAlive(@Value("${site.base-url}") String baseUrl) {
-		this.health = URI.create(baseUrl.replaceAll("/+$", "") + "/actuator/health");
+		this.health = URI.create(baseUrl.replaceAll("/+$", "") + "/actuator/health/liveness");
 	}
 
 	@Scheduled(initialDelayString = "1m", fixedDelayString = "${site.keep-alive.interval:10m}")

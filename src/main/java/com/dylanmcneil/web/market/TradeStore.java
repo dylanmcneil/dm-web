@@ -34,17 +34,19 @@ import java.util.concurrent.BlockingQueue;
  * <p>Needed because the embedded broker's log is gone after a restart (and Render's free plan restarts the app
  * whenever it has been idle). On with {@code market.store-trades} (the default).
  *
- * <p>{@link #save} only queues the trade; {@link #flush} writes the queue every couple of seconds as one batch, so
- * the Kafka consumer never waits on the database and the market costs one transaction per flush rather than one
- * per trade (four a second). If the database falls behind and the queue fills, new trades are not saved: the market
- * runs on Kafka regardless, and a restart then reopens from slightly older prices.
+ * <p>{@link #save} only queues the trade; {@link #flush} writes the queue every {@code market.store-interval} as one
+ * batch and then prunes old trades, so the Kafka consumer never waits on the database and the market costs one
+ * transaction per flush rather than one per trade (four a second). In production the interval is an hour: the
+ * database is serverless and sleeps after 5 idle minutes, and writing more often would keep it awake all month.
+ * If the database falls behind and the queue fills, new trades are not saved: the market runs on Kafka regardless,
+ * and a restart then reopens from slightly older prices.
  */
 @Component
 @ConditionalOnBooleanProperty({"market.enabled", "market.store-trades"})
 public class TradeStore implements SmartInitializingSingleton {
 
-	/** About 40 minutes of trades at the default four a second. */
-	static final int QUEUE_CAPACITY = 10_000;
+	/** About 80 minutes of trades at the default four a second, so an hourly flush never finds it full. */
+	static final int QUEUE_CAPACITY = 20_000;
 
 	/** A trade already stored (read twice off Kafka) is left as it is. */
 	private static final String INSERT = """
@@ -82,8 +84,11 @@ public class TradeStore implements SmartInitializingSingleton {
 		}
 	}
 
-	/** Writes the queued trades as one batch. Also runs on shutdown, so a clean restart loses none. */
-	@Scheduled(fixedDelayString = "PT2S")
+	/**
+	 * Writes the queued trades as one batch, then prunes. Also runs on shutdown, so a clean restart loses none. Does
+	 * nothing, not even the prune, when no trades are queued, so an idle market leaves the database alone.
+	 */
+	@Scheduled(fixedDelayString = "${market.store-interval:2s}", initialDelayString = "${market.store-interval:2s}")
 	@PreDestroy
 	public synchronized void flush() {
 		List<Trade> batch = new ArrayList<>();
@@ -102,7 +107,9 @@ public class TradeStore implements SmartInitializingSingleton {
 		} catch (DataAccessException e) {
 			// The market keeps running on Kafka; these trades just won't survive a restart
 			LOG.warn("Could not save {} trades: {}", batch.size(), e.getMostSpecificCause().toString());
+			return;
 		}
+		prune();
 	}
 
 	/** Runs once every singleton exists, which is before listeners and scheduled tasks start. */
@@ -153,9 +160,8 @@ public class TradeStore implements SmartInitializingSingleton {
 		LOG.info("Restored the market from {} saved trades", saved.stream().mapToLong(Saved::trades).sum());
 	}
 
-	/** Deletes trades older than {@code market.stored-for}. */
-	@Scheduled(fixedRateString = "PT15M", initialDelayString = "PT1M")
-	public void prune() {
+	/** Deletes trades older than {@code market.stored-for}; part of each {@link #flush}, so it wakes nothing alone. */
+	void prune() {
 		OffsetDateTime cutoff = OffsetDateTime.now(clock).minus(props.storedFor());
 		try {
 			int deleted = jdbc.sql("delete from market_trade where traded_at < ?").param(cutoff).update();
