@@ -69,7 +69,7 @@ jobs:
           java=$(sed -nE 's/.*JavaLanguageVersion\.of\(([0-9]+)\).*/\1/p' build.gradle)
           java_files=$(cat <<'EOF'
           - `build.gradle`: `JavaLanguageVersion.of(...)`
-          - `.github/workflows/ci-cd.yml` and `fix-merge-conflicts.yml`: every `java-version`
+          - `.github/workflows/ci-cd.yml`: every `java-version`
           - `Dockerfile`: the `eclipse-temurin` JDK and JRE images (tag and digest)
           - `.github/dependabot.yml`: the comment on the Temurin ignore rule
           EOF
