@@ -68,7 +68,7 @@ public class ChangelogService {
 
 	@Autowired
 	public ChangelogService(@Value("${site.github.api-url:https://api.github.com}") String apiUrl,
-			@Value("${site.github.repo:dylanmcneil/dylanmcneil-web}") String repo,
+			@Value("${site.github.repo:dylanmcneil/dm-web}") String repo,
 			@Value("${site.github.token:}") String token, ObservationRegistry observations) {
 		this(GitHubHttp.builder(apiUrl, READ_TIMEOUT, observations), repo, token, Clock.systemUTC(),
 				task -> Thread.ofVirtual().name("changelog-refresh").start(task));

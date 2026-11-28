@@ -1,6 +1,6 @@
 # dylanmcneil.com
 
-[![CI/CD](https://github.com/dylanmcneil/dylanmcneil-web/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/dylanmcneil/dylanmcneil-web/actions/workflows/ci-cd.yml)
+[![CI/CD](https://github.com/dylanmcneil/dm-web/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/dylanmcneil/dm-web/actions/workflows/ci-cd.yml)
 
 Live: https://dylanmcneil.com
 
@@ -16,7 +16,7 @@ Spring Boot 4.2 (Java 25, Gradle) API + Angular 22 SPA, shipped as one Docker im
 | Streaming | Apache Kafka (Spring for Apache Kafka) for the virtual market; Server-Sent Events to the browser |
 | Build     | Gradle wrapper. `./gradlew build` runs `npm ci`, the Angular tests and build, JUnit, then bundles the SPA into the jar |
 | CI/CD     | GitHub Actions (`.github/workflows/ci-cd.yml`): every merge to `main` is a semantic-versioned release |
-| Artifacts | Docker image `ghcr.io/dylanmcneil/dylanmcneil-web:X.Y.Z` + jar on the GitHub Release `vX.Y.Z` |
+| Artifacts | Docker image `ghcr.io/dylanmcneil/dm-web:X.Y.Z` + jar on the GitHub Release `vX.Y.Z` |
 | Hosting   | Render web service running the GHCR image + Render Postgres, defined in `render.yaml` |
 
 ## Features
@@ -169,12 +169,12 @@ The first release is `1.0.0`. Run `bash .github/scripts/next-version.sh` to see 
 
 **Stored artifacts** (one set per release; nothing is deleted):
 
-- Image: `ghcr.io/dylanmcneil/dylanmcneil-web:X.Y.Z` (and `latest`). See the repo's Packages.
+- Image: `ghcr.io/dylanmcneil/dm-web:X.Y.Z` (and `latest`). See the repo's Packages.
 - GitHub Release `vX.Y.Z`: release notes, `web-X.Y.Z.zip` and its `.sha256`. The zip is the app as the image holds it (`app.jar` plus `lib/`, unpacked for the JVM's AOT cache): unzip it and run `java -jar app.jar`.
 - Git tag `vX.Y.Z` on the merged commit.
 
 ```sh
-docker pull ghcr.io/dylanmcneil/dylanmcneil-web:1.4.0     # needs: docker login ghcr.io (PAT with read:packages)
+docker pull ghcr.io/dylanmcneil/dm-web:1.4.0     # needs: docker login ghcr.io (PAT with read:packages)
 gh release download v1.4.0 --pattern '*.zip'
 ```
 
