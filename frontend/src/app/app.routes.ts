@@ -63,12 +63,12 @@ export const routes: Routes = [
       {
         path: 'journeys',
         loadComponent: () => import('./admin/journeys').then((m) => m.Journeys),
-        title: `Journeys � ${SITE}`,
+        title: `Journeys · ${SITE}`,
       },
       {
         path: 'journeys/:visit',
         loadComponent: () => import('./admin/journey').then((m) => m.JourneyPage),
-        title: `Journey � ${SITE}`,
+        title: `Journey · ${SITE}`,
       },
       {
         path: 'metrics',

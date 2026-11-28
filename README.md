@@ -74,6 +74,7 @@ Spring Security with session login for a single admin account. There is no sign-
 - **Client IP:** rate limits key on `site.client-ip-header` when it is set (prod: `True-Client-IP`, overridable with `CLIENT_IP_HEADER`), otherwise on the remote address. Not `X-Forwarded-For`: Render's proxy appends to it without clearing what the client sent, so its first entry can be spoofed. Code: `security/ClientIp.java`.
 - **Headers:** every response has a Content-Security-Policy (scripts from this origin only, so `index.html` has no inline script and the build does not inline critical CSS), `Referrer-Policy` and `Permissions-Policy`. See `SecurityConfig.CONTENT_SECURITY_POLICY`.
 - **Caching:** content-hashed bundles (`main-*.js`, `chunk-*.js`, `styles-*.css`, ...) are cached for a year as `immutable`; `index.html` and everything else revalidate (`no-cache`).
+- **Compression:** the frontend build writes a Brotli and a gzip copy of each text file (`frontend/precompress.mjs`), and `SpaWebConfig` sends the copy the browser accepts, Brotli first, so static files are compressed once at build time at the highest level, not on every request. API responses are still gzipped by Tomcat (`server.compression`).
 - **Code:** `security/SecurityConfig.java`; the frontend side is `auth.service.ts` and `login/`.
 
 ## Logs and visitor tracing
@@ -186,11 +187,12 @@ gh release download v1.4.0 --pattern '*.zip'
 
 1. `TradeSimulator` plays a crowd of made-up traders. Every 250 ms (`market.trade-interval`) one of them buys or sells a listing at a price based on the market as last read from Kafka, and publishes the `Trade` as JSON to `market.trades`, keyed by symbol (3 partitions, 1 hour retention).
 2. `TradeConsumer` reads the topic into `MarketBook`, the only place prices live. Each instance has its own consumer group and reads from the earliest retained trade, so a restart rebuilds the market by replaying the log.
-3. `MarketController` serves `GET /api/market` (quotes and recent trades) and `GET /api/market/stream`, a Server-Sent Events stream with one `trade` event per trade read off Kafka. Both are public.
+3. `TradeStore` saves each trade to Postgres (`market_trade`, kept for a day; `MARKET_STORE_TRADES=false` turns it off) and, on startup, restores the book from it before Kafka is read. Trades are queued and written every 2 seconds as one batch, so the consumer never waits on the database and the market costs one transaction per flush rather than four a second.
+4. `MarketController` serves `GET /api/market` (quotes and recent trades) and `GET /api/market/stream`, a Server-Sent Events stream with one `trade` event per trade read off Kafka. Both are public.
 
 It needs a broker, so it is **off unless `MARKET_ENABLED=true`**. With it off, `/api/market` is a 404 and the page says the market is closed.
 
-The broker can be a real one (`KAFKA_BOOTSTRAP_SERVERS`) or, with `MARKET_EMBEDDED_BROKER=true`, a single-node KRaft broker that the app runs in-process on localhost (`EmbeddedBrokerConfig`). Production uses the embedded one, because Render has no Kafka and its free plan cannot run a separate broker service. The embedded broker keeps its log in a temporary directory, so the market starts again from the opening prices whenever the app restarts (on the free plan, after every idle spin-down).
+The broker can be a real one (`KAFKA_BOOTSTRAP_SERVERS`) or, with `MARKET_EMBEDDED_BROKER=true`, a single-node KRaft broker that the app runs in-process on localhost (`EmbeddedBrokerConfig`). Production uses the embedded one, because Render has no Kafka and its free plan cannot run a separate broker service. The embedded broker keeps its log in a temporary directory that does not outlive the app, so after a restart the market carries on from the trades `TradeStore` saved (up to the last 2 seconds of them if the app was killed rather than stopped).
 
 Run it locally:
 

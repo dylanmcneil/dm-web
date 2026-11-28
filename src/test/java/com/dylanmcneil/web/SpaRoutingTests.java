@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -85,6 +86,23 @@ class SpaRoutingTests {
 		mvc.perform(get("/main-TEST1234.js"))
 				.andExpect(status().isOk())
 				.andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"));
+	}
+
+	@Test
+	void sendsThePrecompressedCopyTheBrowserAccepts() throws Exception {
+		mvc.perform(get("/main-TEST1234.js").header("Accept-Encoding", "gzip, deflate, br"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Content-Encoding", "br"))
+				.andExpect(header().string("Vary", containsString("Accept-Encoding")))
+				.andExpect(header().string("Cache-Control", "max-age=31536000, public, immutable"))
+				.andExpect(content().contentTypeCompatibleWith("text/javascript"))
+				.andExpect(content().string(containsString("brotli stub")));
+		mvc.perform(get("/main-TEST1234.js").header("Accept-Encoding", "gzip"))
+				.andExpect(header().string("Content-Encoding", "gzip"))
+				.andExpect(content().string(containsString("gzip stub")));
+		mvc.perform(get("/main-TEST1234.js"))
+				.andExpect(header().doesNotExist("Content-Encoding"))
+				.andExpect(content().string(not(containsString("stub"))));
 	}
 
 	@Test

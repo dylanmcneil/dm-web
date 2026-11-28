@@ -49,7 +49,31 @@ class TradeStoreTests {
 		Trade trade = trade("a", "NOVA", "185.00", 10, 5);
 		store.save(trade);
 		store.save(trade);
+		store.flush();
+		store.save(trade);
+		store.flush();
 		assertThat(jdbc.sql("select count(*) from market_trade").query(Long.class).single()).isEqualTo(1);
+	}
+
+	@Test
+	void writesNothingUntilFlushed() {
+		TradeStore store = store(new MarketBook(MarketBookTests.props(3, 2)));
+		store.flush();
+		store.save(trade("a", "NOVA", "185.00", 10, 5));
+		assertThat(jdbc.sql("select count(*) from market_trade").query(Long.class).single()).isZero();
+		store.flush();
+		assertThat(jdbc.sql("select count(*) from market_trade").query(Long.class).single()).isEqualTo(1);
+	}
+
+	@Test
+	void dropsTradesOnceTheQueueIsFull() {
+		TradeStore store = store(new MarketBook(MarketBookTests.props(3, 2)));
+		for (int i = 0; i <= TradeStore.QUEUE_CAPACITY; i++) {
+			store.save(trade("q" + i, "NOVA", "185.00", 10, 5));
+		}
+		store.flush();
+		assertThat(jdbc.sql("select count(*) from market_trade").query(Long.class).single())
+				.isEqualTo(TradeStore.QUEUE_CAPACITY);
 	}
 
 	@Test
@@ -60,6 +84,7 @@ class TradeStoreTests {
 		writer.save(trade("3", "NOVA", "186.00", 20, 20));
 		writer.save(trade("4", "NOVA", "187.00", 30, 10));
 		writer.save(trade("5", "QBIT", "63.00", 10, 5));
+		writer.flush();
 
 		MarketBook book = new MarketBook(MarketBookTests.props(3, 2));
 		store(book).restore();
@@ -94,6 +119,7 @@ class TradeStoreTests {
 		TradeStore store = store(new MarketBook(MarketBookTests.props(3, 2)));
 		store.save(trade("old", "NOVA", "185.00", 10, 2 * 24 * 3600));
 		store.save(trade("new", "NOVA", "185.00", 10, 60));
+		store.flush();
 		store.prune();
 		assertThat(jdbc.sql("select id from market_trade").query(String.class).list()).containsExactly("new");
 	}
@@ -108,6 +134,9 @@ class TradeStoreTests {
 
 		consumer.onTrade(json.writeValueAsString(trade("c", "HRBR", "41.50", 10, 1)));
 		consumer.onTrade(json.writeValueAsString(trade("u", "NOPE", "1.00", 10, 1)));
+		assertThat(jdbc.sql("select count(*) from market_trade").query(Long.class).single())
+				.as("queued, not yet written").isZero();
+		store.flush();
 
 		assertThat(jdbc.sql("select id from market_trade").query(String.class).list()).containsExactly("c");
 	}
