@@ -1,0 +1,45 @@
+.muted {
+  color: var(--muted);
+}
+
+.post-list {
+  list-style: none;
+  padding: 0;
+
+  li {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--divider);
+  }
+
+  a {
+    font-weight: 600;
+  }
+
+  time {
+    margin-left: 0.5rem;
+    color: var(--subtle);
+    font-size: 0.85rem;
+  }
+
+  p {
+    margin: 0.3rem 0 0;
+    color: var(--muted);
+  }
+}
+
+article h2 {
+  font-size: 1.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.byline {
+  display: flex;
+  gap: 1rem;
+  color: var(--subtle);
+  font-size: 0.9rem;
+  margin-top: 0;
+}
+
+.draft {
+  color: var(--danger);
+}

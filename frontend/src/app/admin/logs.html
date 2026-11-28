@@ -1,0 +1,65 @@
+<h2>Admin</h2>
+<app-admin-tabs />
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+<div class="toolbar">
+  <label>
+    Level
+    <select [value]="level()" (change)="setLevel($any($event.target).value)">
+      @for (l of levels; track l) {
+        <option [value]="l">{{ l }}+</option>
+      }
+    </select>
+  </label>
+  <input
+    type="search"
+    placeholder="Filter by text, logger, thread or request id"
+    aria-label="Filter log lines"
+    [value]="filter()"
+    (input)="setFilter($any($event.target).value)"
+  />
+  <button type="button" (click)="toggleLive()" [attr.aria-pressed]="live()">
+    {{ live() ? 'Pause' : 'Resume' }}
+  </button>
+  <button type="button" (click)="refresh()">Refresh</button>
+  <button type="button" (click)="clear()">Clear</button>
+</div>
+
+<p class="hint">
+  {{ shown().length }} of {{ total() }} lines{{
+    live() ? ', refreshing every 5 seconds' : ', paused'
+  }}. The server keeps the latest 2000 lines in memory since its last restart; Render's log stream
+  has the rest.
+</p>
+
+<ol class="log" aria-label="Log lines">
+  @for (l of shown(); track l.id) {
+    <li [class]="'level-' + l.level.toLowerCase()">
+      <time [attr.datetime]="l.at">{{ l.at | date: 'd MMM HH:mm:ss.SSS' }}</time>
+      <span class="level">{{ l.level }}</span>
+      <span class="logger" [title]="l.loggerName + ' on ' + l.thread">{{ l.logger }}</span>
+      @if (l.requestId) {
+        <button
+          type="button"
+          class="request link"
+          (click)="setFilter(l.requestId)"
+          [title]="'Show only request ' + l.requestId"
+        >
+          {{ l.requestId.slice(0, 8) }}
+        </button>
+      }
+      <span class="message">{{ l.message }}</span>
+      @if (l.stackTrace) {
+        <details>
+          <summary>Stack trace</summary>
+          <pre>{{ l.stackTrace }}</pre>
+        </details>
+      }
+    </li>
+  } @empty {
+    <li class="muted">No log lines{{ filter() ? ' match' : ' yet' }}.</li>
+  }
+</ol>

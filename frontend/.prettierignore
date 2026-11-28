@@ -1,0 +1,6 @@
+dist
+coverage
+test-results
+node_modules
+.angular
+package-lock.json

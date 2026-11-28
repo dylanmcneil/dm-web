@@ -1,0 +1,87 @@
+name: Runtime LTS check
+
+# Java and Node move to a new major version by hand, from one LTS to the next: Dependabot ignores their majors
+# (.github/dependabot.yml), because each lives in several files that must move together. So that a new LTS is not
+# missed, this checks endoflife.date once a month and opens an issue when there is a newer LTS than the project's.
+# It opens one issue per version and never reopens one: close it to decline that version.
+on:
+  schedule:
+    - cron: '0 7 1 * *' # 07:00 UTC on the 1st of each month
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Newer Java or Node LTS
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare with the newest LTS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          # The newest LTS major of a product on endoflife.date
+          newest_lts() {
+            curl -fsS --retry 3 "https://endoflife.date/api/v1/products/$1/" \
+              | jq -r '[.result.releases[] | select(.isLts) | .name | tonumber] | max'
+          }
+
+          # name, current major, newest LTS major, files to change
+          report() {
+            local name=$1 current=$2 lts=$3 files=$4 title
+            if [ "$lts" -le "$current" ]; then
+              echo "$name: on $current, the newest LTS"
+              echo "- $name $current: the newest LTS" >> "$GITHUB_STEP_SUMMARY"
+              return
+            fi
+            title="Move $name from $current to $lts, the new LTS"
+            if [ -n "$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+              echo "$name: $lts is out; the issue for it already exists"
+              echo "- $name $current: $lts is out, issue already open or closed" >> "$GITHUB_STEP_SUMMARY"
+              return
+            fi
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$(printf '%s\n' \
+              "$name $lts is now an LTS release; the project is on $current." \
+              "" \
+              "Dependabot does not propose major versions of $name, so move it by hand, in one PR. Change:" \
+              "" \
+              "$files" \
+              "" \
+              "Then check that CI is green, including the smoke tests against the image." \
+              "" \
+              "Close this issue without a PR to stay on $current (it will not be reopened).")"
+            echo "$name: $lts is out; opened an issue"
+            echo "- $name $current: **$lts is out**, issue opened" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          echo "### Runtime LTS check" >> "$GITHUB_STEP_SUMMARY"
+
+          java=$(sed -nE 's/.*JavaLanguageVersion\.of\(([0-9]+)\).*/\1/p' build.gradle)
+          java_files=$(cat <<'EOF'
+          - `build.gradle`: `JavaLanguageVersion.of(...)`
+          - `.github/workflows/ci-cd.yml` and `fix-merge-conflicts.yml`: every `java-version`
+          - `Dockerfile`: the `eclipse-temurin` JDK and JRE images (tag and digest)
+          - `.github/dependabot.yml`: the comment on the Temurin ignore rule
+          EOF
+          )
+          report Java "$java" "$(newest_lts eclipse-temurin)" "$java_files"
+
+          node=$(tr -d ' \r\n' < frontend/.nvmrc)
+          node_files=$(cat <<'EOF'
+          - `frontend/.nvmrc`
+          - `Dockerfile`: the `node` image (tag and digest; CI checks it matches `.nvmrc`)
+          - `@types/node` in `frontend/package.json` and `e2e/package.json`
+          - `.github/dependabot.yml`: the comment on the Node ignore rule
+          EOF
+          )
+          report Node "$node" "$(newest_lts nodejs)" "$node_files"

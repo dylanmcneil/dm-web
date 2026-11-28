@@ -1,0 +1,5 @@
+# zizmor (workflow security audit, run in CI/CD's Security job)
+rules:
+  # Suggests `uses: $/.github/workflows/...` for local reusable workflows; `./` is equivalent here
+  self-repository:
+    disable: true

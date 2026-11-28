@@ -1,0 +1,45 @@
+<p><a routerLink="/admin">← Admin</a></p>
+<h2>{{ saved() ? 'Edit post' : 'New post' }}</h2>
+
+@if (loading()) {
+  <p class="muted">Loading…</p>
+} @else {
+  <form class="editor" [formRoot]="postForm">
+    <label>
+      Title
+      <input [formField]="postForm.title" />
+    </label>
+    <label>
+      <span>Summary <span class="hint">(optional, shown in post lists)</span></span>
+      <input [formField]="postForm.summary" />
+    </label>
+    <div class="panes">
+      <label>
+        <span>Body <span class="hint">(Markdown)</span></span>
+        <textarea [formField]="postForm.body"></textarea>
+      </label>
+      <div>
+        <span class="pane-label">Preview</span>
+        <div class="preview prose" [innerHTML]="preview()"></div>
+      </div>
+    </div>
+    <label class="inline">
+      <input type="checkbox" [formField]="postForm.published" />
+      Published
+    </label>
+    <div class="actions">
+      @let saving = postForm().submitting();
+      <button type="submit" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
+      @if (saved(); as p) {
+        <a [routerLink]="['/blog', p.slug]">{{ p.published ? 'View post' : 'Preview draft' }}</a>
+      }
+    </div>
+  </form>
+}
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+@if (notice()) {
+  <p class="notice" role="status">{{ notice() }}</p>
+}

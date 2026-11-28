@@ -1,0 +1,45 @@
+<main>
+  <header>
+    <div class="top">
+      <h1>
+        <a class="gradient-text" routerLink="/">{{ site.name }}</a>
+      </h1>
+      <div class="account">
+        <button
+          type="button"
+          class="link theme"
+          (click)="theme.cycle()"
+          [attr.aria-label]="'Theme: ' + theme.theme() + '. Change theme'"
+          [title]="'Theme: ' + theme.theme()"
+        >
+          {{ themeLabel() }}
+        </button>
+        @if (auth.status().authenticated) {
+          <span class="who"
+            >Signed in as <strong>{{ auth.status().username }}</strong></span
+          >
+          <button type="button" class="link logout" (click)="logout()">Log out</button>
+        } @else {
+          <a class="login" routerLink="/login">Admin login</a>
+        }
+      </div>
+    </div>
+    <nav aria-label="Site">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+        >Home</a
+      >
+      <a routerLink="/blog" routerLinkActive="active">Blog</a>
+      <a routerLink="/market" routerLinkActive="active">Market</a>
+      <a routerLink="/guestbook" routerLinkActive="active">Guestbook</a>
+      <a routerLink="/changelog" routerLinkActive="active">Changelog</a>
+      <a routerLink="/performance" routerLinkActive="active">Performance</a>
+      @if (auth.isAdmin()) {
+        <a routerLink="/admin" routerLinkActive="active">Admin</a>
+      }
+    </nav>
+  </header>
+
+  <router-outlet />
+
+  <app-site-footer />
+</main>

@@ -1,0 +1,109 @@
+<section>
+  <div class="head">
+    <h2>Performance</h2>
+    <div class="controls">
+      @if (latest(); as p) {
+        <span class="status" [class.paused]="!live()">
+          <span class="dot" aria-hidden="true"></span>
+          {{ live() ? 'Live' : 'Paused' }} · {{ p.at | date: 'HH:mm:ss' }}
+        </span>
+      }
+      <button type="button" (click)="toggleLive()" [attr.aria-pressed]="!live()">
+        {{ live() ? 'Pause' : 'Resume' }}
+      </button>
+    </div>
+  </div>
+  <p class="muted">
+    How hard the server behind this site is working, updated every 5 seconds. The lines gain a point
+    each minute.
+    @if (samples().length > 1) {
+      The lines show the last {{ span() }}.
+    }
+  </p>
+
+  @if (error()) {
+    <p class="error" role="alert">Could not load the latest figures.</p>
+  }
+
+  @let p = latest();
+  @let t = trend();
+  @if (p === null) {
+    @if (!error()) {
+      <p class="muted">Loading…</p>
+    }
+  } @else {
+    <div class="tiles">
+      <div class="tile">
+        <h3>Memory</h3>
+        <p class="value">{{ bytes(p.jvm.heapUsed) }}</p>
+        <p class="sub">of {{ bytes(p.jvm.heapMax) }} heap</p>
+        <app-sparkline
+          [values]="t.heap"
+          label="Memory used"
+          [format]="bytes"
+          stretch
+          [height]="44"
+        />
+      </div>
+
+      <div class="tile">
+        <h3>CPU</h3>
+        <p class="value">{{ percent(p.jvm.processCpu) }}</p>
+        <p class="sub">of the {{ cpus(p.jvm.cpus) }} the site may use</p>
+        <app-sparkline
+          [values]="t.cpu"
+          label="Site CPU"
+          [format]="percent"
+          fromZero
+          stretch
+          [height]="44"
+        />
+      </div>
+
+      <div class="tile">
+        <h3>Threads</h3>
+        <p class="value">{{ p.jvm.threads ?? '–' }}</p>
+        <p class="sub">running</p>
+        <app-sparkline
+          [values]="t.threads"
+          label="Threads"
+          [format]="count"
+          stretch
+          [height]="44"
+        />
+      </div>
+
+      <div class="tile">
+        <h3>Garbage collection</h3>
+        <p class="value">{{ gcLatest() === null ? '–' : ms(gcLatest()!) }}</p>
+        <p class="sub">paused in the last minute · {{ p.jvm.gcPauses }} pauses in all</p>
+        <app-sparkline
+          [values]="t.gcMs"
+          label="Garbage collection pause per minute"
+          [format]="ms"
+          fromZero
+          stretch
+          [height]="44"
+        />
+      </div>
+
+      @if (p.database; as db) {
+        <div class="tile">
+          <h3>Database connections</h3>
+          <p class="value">
+            {{ db.active ?? '–' }} <span class="of">of {{ db.max }}</span>
+          </p>
+          <p class="sub">in use · {{ db.pending ?? 0 }} waiting</p>
+          <app-sparkline
+            [values]="t.connections"
+            label="Database connections in use"
+            [format]="count"
+            fromZero
+            stretch
+            [height]="44"
+          />
+        </div>
+      }
+    </div>
+  }
+</section>

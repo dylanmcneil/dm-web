@@ -1,0 +1,61 @@
+<section>
+  <h2>Guestbook</h2>
+  <form [formRoot]="messageForm">
+    <input [formField]="messageForm.author" placeholder="Your name" aria-label="Your name" />
+    <textarea
+      [formField]="messageForm.body"
+      placeholder="Say hello"
+      aria-label="Message"
+    ></textarea>
+    <!-- Honeypot: hidden from people and screen readers, so only bots fill it in -->
+    <div class="hp" aria-hidden="true">
+      <label
+        >Website <input [formField]="messageForm.website" tabindex="-1" autocomplete="off"
+      /></label>
+    </div>
+    <div class="actions">
+      @let posting = messageForm().submitting();
+      @let length = draft().body.length;
+      <button type="submit" [disabled]="posting">{{ posting ? 'Posting…' : 'Post' }}</button>
+      <span class="count" [class.near]="length > 450">{{ length }}/500</span>
+    </div>
+  </form>
+
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  <ul class="messages">
+    @for (m of items(); track m.id) {
+      <li>
+        <div class="meta">
+          <strong>{{ m.author }}</strong>
+          <time [attr.datetime]="m.createdAt" [title]="m.createdAt | date: 'medium'">{{
+            m.createdAt | date: 'd MMM y, HH:mm'
+          }}</time>
+          @if (auth.isAdmin()) {
+            <button
+              type="button"
+              class="delete"
+              (click)="remove(m)"
+              [attr.aria-label]="'Delete message from ' + m.author"
+            >
+              Delete
+            </button>
+          }
+        </div>
+        <p>{{ m.body }}</p>
+      </li>
+    } @empty {
+      @if (loaded()) {
+        <li class="empty">No messages yet.</li>
+      }
+    }
+  </ul>
+
+  @if (hasMore()) {
+    <button type="button" class="more" (click)="loadMore()" [disabled]="loadingMore()">
+      {{ loadingMore() ? 'Loading…' : 'Load more' }}
+    </button>
+  }
+</section>

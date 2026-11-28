@@ -1,0 +1,68 @@
+<h2>Admin</h2>
+<app-admin-tabs />
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+<section>
+  <div class="section-head">
+    <h3>Journeys</h3>
+    <label class="span">
+      Last
+      <select [value]="days()" (change)="setDays($any($event.target).value)">
+        @for (d of spans; track d) {
+          <option [value]="d">{{ d === 1 ? '24 hours' : d + ' days' }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  <div class="scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Started</th>
+          <th>Length</th>
+          <th>Pages</th>
+          <th>Requests</th>
+          <th>IP</th>
+          <th>Country</th>
+          <th>User</th>
+          <th>Browser</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (j of journeys(); track j.visit) {
+          <tr>
+            <td>
+              <a
+                [routerLink]="['/admin/journeys', j.visit]"
+                [attr.aria-label]="
+                  'Follow the visit that started ' + (j.start | date: 'd MMM HH:mm')
+                "
+                >{{ j.start | date: 'd MMM HH:mm' }}</a
+              >
+            </td>
+            <td>{{ duration(length(j)) }}</td>
+            <td>{{ j.pages }}</td>
+            <td>{{ j.requests }}</td>
+            <td>{{ j.ip ?? '' }}</td>
+            <td [title]="j.country ?? ''">{{ j.country ? (j.country | countryName) : '–' }}</td>
+            <td>{{ j.username ?? '' }}</td>
+            <td class="agent" [title]="j.userAgent ?? ''">{{ j.userAgent ?? '' }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="8" class="muted">{{ journeys() ? 'No visits yet.' : 'Loading…' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">
+    The latest 100 visits. A visit is one browser's requests until it has been idle for 30 minutes,
+    tied together by a cookie that holds only a random id. Clients that keep no cookies, as most
+    bots, make a new visit with every request, so visits of a single request are left out.
+  </p>
+</section>

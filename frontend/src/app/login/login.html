@@ -1,0 +1,27 @@
+<section class="login">
+  <h2>Admin login</h2>
+
+  @if (auth.status().authenticated) {
+    <p>
+      You're signed in as <strong>{{ auth.status().username }}</strong>.
+      <a routerLink="/admin">Go to the admin page</a>
+    </p>
+  } @else {
+    <form [formRoot]="loginForm">
+      <label>
+        Username
+        <input [formField]="loginForm.username" autocomplete="username" />
+      </label>
+      <label>
+        Password
+        <input type="password" [formField]="loginForm.password" autocomplete="current-password" />
+      </label>
+      @let busy = loginForm().submitting();
+      <button type="submit" [disabled]="busy">{{ busy ? 'Signing in…' : 'Log in' }}</button>
+    </form>
+
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+  }
+</section>

@@ -1,0 +1,36 @@
+.muted {
+  color: var(--muted);
+}
+
+.releases {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+
+  > li {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--divider);
+  }
+
+  h3 {
+    font-size: 1.05rem;
+    margin: 0 0 0.4rem;
+  }
+
+  time {
+    margin-left: 0.5rem;
+    color: var(--subtle);
+    font-size: 0.85rem;
+    font-weight: normal;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1.25rem;
+    line-height: 1.6;
+  }
+}
+
+.error {
+  color: var(--danger);
+}

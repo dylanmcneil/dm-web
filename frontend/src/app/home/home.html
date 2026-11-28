@@ -1,0 +1,90 @@
+<section class="intro rise">
+  <p class="tagline gradient-text">{{ site.tagline }}</p>
+  @for (paragraph of site.intro; track $index) {
+    <p>{{ paragraph }}</p>
+  }
+  <ul class="links">
+    @for (link of site.links; track link.url) {
+      <li>
+        <a class="cta primary" [href]="link.url" rel="me noopener" target="_blank">{{
+          link.label
+        }}</a>
+      </li>
+    }
+    <li><a class="cta" routerLink="/guestbook">Sign the guestbook</a></li>
+    <li>
+      <a class="cta live" routerLink="/market"
+        ><span class="pulse" aria-hidden="true"></span>Watch the live market</a
+      >
+    </li>
+  </ul>
+</section>
+
+<section class="posts rise" style="--i: 2">
+  <h2>Latest writing</h2>
+  @let recent = posts();
+  @if (recent === undefined) {
+    <p class="muted">Loading…</p>
+  } @else if (recent === null) {
+    <p class="muted">Could not load posts.</p>
+  } @else {
+    <ul>
+      @for (p of recent; track p.id) {
+        <li class="rise" [style.--i]="$index + 3">
+          <a [routerLink]="['/blog', p.slug]">{{ p.title }}</a>
+          <time>{{ p.publishedAt | date: 'd MMM y' }}</time>
+          @if (p.summary) {
+            <p>{{ p.summary }}</p>
+          }
+        </li>
+      } @empty {
+        <li class="muted">Nothing published yet.</li>
+      }
+    </ul>
+    @if (recent.length) {
+      <a routerLink="/blog">All posts →</a>
+    }
+  }
+</section>
+
+<section class="projects rise" style="--i: 4">
+  <h2>Projects</h2>
+  @let list = projects();
+  @if (list === undefined) {
+    <p class="muted">Loading…</p>
+  } @else if (list === null || list.length === 0) {
+    <p class="muted">
+      Projects are on
+      <a href="https://github.com/dylanmcneil" rel="noopener" target="_blank">GitHub</a>.
+    </p>
+  } @else {
+    <ul class="cards">
+      @for (p of list; track p.url) {
+        <li class="rise" [style.--i]="$index + 5">
+          <a class="name" [href]="p.url" rel="noopener" target="_blank">{{ p.name }}</a>
+          @if (p.description) {
+            <p>{{ p.description }}</p>
+          }
+          <div class="meta">
+            @if (p.language) {
+              <span class="language"
+                ><span
+                  class="dot"
+                  aria-hidden="true"
+                  [style.background]="languageColour(p.language)"
+                ></span
+                >{{ p.language }}</span
+              >
+            }
+            @if (p.stars) {
+              <span [attr.aria-label]="p.stars + ' stars'">★ {{ p.stars }}</span>
+            }
+            @if (p.pushedAt) {
+              <span>updated {{ p.pushedAt | date: 'MMM y' }}</span>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

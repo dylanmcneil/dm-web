@@ -1,0 +1,78 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Render does not build anything. Each merge to main is released by GitHub Actions as an image,
+# ghcr.io/dylanmcneil/dylanmcneil-web:X.Y.Z, and the pipeline calls the deploy hook with that exact image
+# (&imgURL=...). Rolling back means redeploying an older tag (the "Deploy a release" workflow).
+# `latest` below is only what a manual deploy from the Render dashboard picks.
+services:
+  - type: web
+    name: dylanmcneil-web
+    runtime: image
+    image:
+      url: ghcr.io/dylanmcneil/dylanmcneil-web:latest
+      creds:
+        # Render, then Settings, then Registry Credentials: registry GitHub, a classic PAT with read:packages
+        fromRegistryCreds:
+          name: ghcr
+    plan: free            # upgrade to "starter" to avoid cold starts
+    region: frankfurt
+    autoDeploy: false
+    healthCheckPath: /actuator/health
+    domains:
+      - dylanmcneil.com
+      - www.dylanmcneil.com
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # The app pings its own public health check every 10 minutes so the free plan never puts it to sleep
+      # (com.dylanmcneil.web.monitoring.KeepAlive). Awake all month, it uses ~744 of the account's 750 free hours.
+      - key: KEEP_ALIVE
+        value: "true"
+      - key: ADMIN_PASSWORD   # admin login; set in the Render dashboard, ideally as {bcrypt}<hash>
+        sync: false
+      # Virtual market (/market). Render has no managed Kafka and the free plan cannot run a broker service,
+      # so the app runs its own single-node broker in-process. To use a hosted broker instead, set
+      # MARKET_EMBEDDED_BROKER to "false" and the KAFKA_* variables below in the dashboard.
+      # Trades are also saved to Postgres (market_trade, kept for a day), so the market survives the free plan's
+      # spin-downs. MARKET_STORE_TRADES=false turns that off.
+      - key: MARKET_ENABLED
+        value: "true"
+      - key: MARKET_EMBEDDED_BROKER
+        value: "true"
+      - key: KAFKA_BOOTSTRAP_SERVERS
+        sync: false
+      - key: KAFKA_SECURITY_PROTOCOL
+        sync: false
+      - key: KAFKA_SASL_MECHANISM
+        sync: false
+      - key: KAFKA_SASL_JAAS_CONFIG
+        sync: false
+      - key: GITHUB_TOKEN     # changelog + projects list; fine-grained, read-only Contents on this repo. Set in the dashboard
+        sync: false
+      # Observability (README, "Metrics and tracing"). The admin Metrics tab works without any of these. To also send
+      # traces and metrics to an OTLP backend such as Grafana Cloud, set the endpoint and headers in the dashboard,
+      # and OTLP_METRICS_ENABLED to "true" for the metrics.
+      - key: DEPLOYMENT_ENVIRONMENT
+        value: production
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_HEADERS   # e.g. Authorization=Basic <base64 of instanceId:token>
+        sync: false
+      - key: OTLP_METRICS_ENABLED
+        sync: false
+      - key: DB_HOST
+        fromDatabase: { name: dylanmcneil-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: dylanmcneil-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: dylanmcneil-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: dylanmcneil-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: dylanmcneil-db, property: password }
+
+databases:
+  - name: dylanmcneil-db
+    plan: free            # free Postgres expires after 30 days; switch to "basic-256mb" to keep data
+    region: frankfurt
+    databaseName: dylanmcneil
+    user: dylanmcneil

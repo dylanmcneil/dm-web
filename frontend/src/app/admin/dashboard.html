@@ -1,0 +1,132 @@
+<h2>Admin</h2>
+<app-admin-tabs />
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+@if (notice()) {
+  <p class="notice" role="status">{{ notice() }}</p>
+}
+
+<section class="stats" aria-label="Stats">
+  @let s = stats();
+  <div class="stat">
+    <span class="value">{{ s?.messages ?? '–' }}</span>
+    <span class="label">messages</span>
+  </div>
+  <div class="stat">
+    <span class="value">{{ s?.messagesLastWeek ?? '–' }}</span>
+    <span class="label">this week</span>
+  </div>
+  <div class="stat">
+    <span class="value">{{ s?.postsPublished ?? '–' }}</span>
+    <span class="label">published</span>
+  </div>
+  <div class="stat">
+    <span class="value">{{ s?.postsDraft ?? '–' }}</span>
+    <span class="label">drafts</span>
+  </div>
+  <div class="stat">
+    <span class="value health" [class.up]="health()?.status === 'UP'">{{
+      health()?.status ?? '–'
+    }}</span>
+    <span class="label">health</span>
+  </div>
+</section>
+
+<section>
+  <div class="section-head">
+    <h3>Posts</h3>
+    <a class="button" routerLink="/admin/posts/new">New post</a>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Status</th>
+        <th>Updated</th>
+        <th><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (p of posts(); track p.id) {
+        <tr>
+          <td>
+            <a [routerLink]="['/admin/posts', p.id]">{{ p.title }}</a>
+          </td>
+          <td>
+            <span class="badge" [class.draft]="!p.published">{{
+              p.published ? 'Published' : 'Draft'
+            }}</span>
+          </td>
+          <td>{{ p.updatedAt | date: 'd MMM y' }}</td>
+          <td class="row-actions">
+            <a [routerLink]="['/blog', p.slug]">View</a>
+            <button
+              type="button"
+              class="link danger"
+              (click)="deletePost(p)"
+              [attr.aria-label]="'Delete post ' + p.title"
+            >
+              Delete
+            </button>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="4" class="muted">No posts yet.</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h3>Guestbook messages</h3>
+  <form class="search" [formRoot]="searchForm" role="search">
+    <input
+      type="search"
+      [formField]="searchForm.q"
+      placeholder="Search author or message"
+      aria-label="Search messages"
+    />
+    <button type="submit">Search</button>
+  </form>
+
+  <div class="bulk">
+    <label>
+      <input
+        type="checkbox"
+        [checked]="allSelected()"
+        (change)="toggleAll()"
+        [disabled]="!messages().length"
+      />
+      Select all
+    </label>
+    <button type="button" class="danger" (click)="deleteSelected()" [disabled]="!selected().size">
+      Delete selected ({{ selected().size }})
+    </button>
+  </div>
+
+  <ul class="message-list">
+    @for (m of messages(); track m.id) {
+      <li>
+        <label>
+          <input
+            type="checkbox"
+            [checked]="selected().has(m.id)"
+            (change)="toggle(m.id)"
+            [attr.aria-label]="'Select message from ' + m.author"
+          />
+          <span>
+            <strong>{{ m.author }}</strong>
+            <time>{{ m.createdAt | date: 'd MMM y, HH:mm' }}</time>
+            <span class="body">{{ m.body }}</span>
+          </span>
+        </label>
+      </li>
+    } @empty {
+      <li class="muted">No messages match.</li>
+    }
+  </ul>
+</section>

@@ -1,0 +1,87 @@
+name: Database backup
+
+# Dumps the production Postgres database every night, checks that the dump restores, and keeps it, encrypted, as a
+# workflow artifact for 30 days. Render's free Postgres has no backups of its own and expires 30 days after it is
+# created, so this is what the posts and guestbook could be restored from. See README, "Database backups".
+#
+# Needs two repository secrets (Settings, then Secrets and variables, then Actions):
+# - DATABASE_URL: the database's External Database URL from the Render dashboard (postgresql://user:pass@host/db)
+# - BACKUP_PASSPHRASE: a long random passphrase. The dump is encrypted with it (gpg, AES-256) before it is
+#   uploaded; keep a copy somewhere other than GitHub, since nothing can be restored without it.
+#
+# The access log and market trades are left out (their tables are kept, empty): the access log holds visitors' IP
+# addresses, which the site only keeps for 30 days, and the market rebuilds itself.
+on:
+  schedule:
+    - cron: '30 3 * * *' # 03:30 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, verify and store
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # pg_dump must be at least the server's major version: the image is the one in .github/tools/Dockerfile,
+      # kept in step with the Render database
+      - name: Dump the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "::error::Set the DATABASE_URL secret (see this workflow's header)"; exit 1; }
+          file="dylanmcneil-$(date -u +%Y-%m-%dT%H%MZ).dump"
+          docker run --rm -e DATABASE_URL "$(bash .github/scripts/tool-image.sh postgres)" \
+            sh -c 'pg_dump --dbname="$DATABASE_URL" --format=custom --no-owner --no-privileges \
+                     --exclude-table-data=access_log --exclude-table-data=market_trade' > "$file"
+          echo "DUMP=$file" >> "$GITHUB_ENV"
+          echo "Dumped $(du -h "$file" | cut -f1)"
+
+      # A backup that has never been restored is a hope, not a backup
+      - name: Restore it into a scratch database
+        run: |
+          image=$(bash .github/scripts/tool-image.sh postgres)
+          docker run -d --name scratch -e POSTGRES_PASSWORD=scratch "$image"
+          timeout 60 sh -c 'until docker exec scratch pg_isready -U postgres; do sleep 1; done'
+          docker exec -i scratch pg_restore --username=postgres --dbname=postgres --no-owner --exit-on-error < "$DUMP"
+          count() { docker exec scratch psql -U postgres -tAc "select count(*) from $1"; }
+          migrations=$(count flyway_schema_history)
+          posts=$(count post)
+          messages=$(count message)
+          docker rm -f scratch > /dev/null
+          [ "$migrations" -gt 0 ] || { echo "::error::The restored database has no Flyway history"; exit 1; }
+          {
+            echo "### Database backup"
+            echo ""
+            echo "| Table | Rows |"
+            echo "|---|---:|"
+            echo "| post | $posts |"
+            echo "| message | $messages |"
+            echo "| flyway_schema_history | $migrations |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Set the BACKUP_PASSPHRASE secret (see this workflow's header)"; exit 1; }
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$DUMP.gpg" "$DUMP"
+          rm "$DUMP"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.DUMP }}.gpg
+          path: ${{ env.DUMP }}.gpg
+          retention-days: 30
+          if-no-files-found: error

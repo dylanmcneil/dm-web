@@ -1,0 +1,10 @@
+.login {
+  max-width: 22rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+  color: var(--label);
+}

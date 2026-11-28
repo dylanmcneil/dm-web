@@ -1,0 +1,93 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+
+  input[type='search'] {
+    flex: 1 1 16rem;
+  }
+
+  label {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    font-size: 0.9rem;
+  }
+}
+
+.log {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.8rem;
+
+  li {
+    padding: 0.3rem 0.4rem;
+    border-bottom: 1px solid var(--divider);
+    overflow-wrap: anywhere;
+  }
+
+  li > * + * {
+    margin-left: 0.6rem;
+  }
+
+  time {
+    color: var(--subtle);
+  }
+
+  .level {
+    display: inline-block;
+    min-width: 3rem;
+    font-weight: 600;
+  }
+
+  .logger {
+    color: var(--muted);
+  }
+
+  .request {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .message {
+    white-space: pre-wrap;
+  }
+
+  details {
+    margin: 0.3rem 0 0;
+  }
+
+  pre {
+    overflow-x: auto;
+    margin: 0.3rem 0 0;
+    padding: 0.5rem;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--divider);
+  }
+
+  .level-warn .level {
+    color: light-dark(#9a6700, #d29922);
+  }
+
+  .level-error {
+    background: color-mix(in srgb, var(--danger) 6%, transparent);
+
+    .level {
+      color: var(--danger);
+    }
+  }
+
+  .level-debug .level,
+  .level-trace .level {
+    color: var(--subtle);
+  }
+}

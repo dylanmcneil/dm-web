@@ -1,0 +1,7 @@
+# Normalise to LF everywhere so formatters behave the same on Windows and in CI
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.jar binary
+*.ico binary
+*.png binary

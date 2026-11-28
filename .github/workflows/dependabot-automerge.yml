@@ -1,0 +1,100 @@
+name: Dependabot auto-merge
+
+# Dependabot patch and minor updates, and Docker digest refreshes, merge themselves once CI/CD is green
+# for the PR's latest commit. Major updates wait for a person.
+#
+# GitHub's own auto-merge needs branch protection, which a private repo only gets on GitHub Pro, so:
+#   1. label: on each Dependabot PR, read the update type; eligible PRs get the "automerge" label
+#      (and lose it again if a rebase turns them into something bigger).
+#   2. merge: when CI/CD completes successfully for a labelled PR, and the PR has not moved on since,
+#      squash-merge it. A merge made with GITHUB_TOKEN does not trigger `push` workflows, so this then
+#      starts CI/CD on main itself, which releases and deploys as usual.
+# Neither job checks out or runs code from the PR.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  # workflow_run runs with write access, so it only reads trusted event fields and the API, and never checks
+  # out or runs code from the PR.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI/CD]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  label:
+    name: Label eligible update
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Read the update
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Add or remove the automerge label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          # The highest change in the PR (for a group, across all its updates)
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+        run: |
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) eligible=true ;;
+            # Same tag, new digest: a rebuilt base or scanner image, usually carrying OS security fixes
+            '') [ "$ECOSYSTEM" = docker ] && eligible=true || eligible=false ;;
+            *) eligible=false ;;
+          esac
+          echo "Ecosystem: $ECOSYSTEM, update type: ${UPDATE_TYPE:-none (digest)}, auto-merge: $eligible"
+          if [ "$eligible" = true ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=automerge' > /dev/null
+          else
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/automerge" > /dev/null 2>&1 || true
+          fi
+
+  merge:
+    name: Merge green update
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One merge at a time, so each CI/CD run on main sees the previous merge
+    concurrency:
+      group: dependabot-automerge
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # start CI/CD on main
+    steps:
+      - name: Merge if still eligible and unchanged since CI ran
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=main&head=$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" --jq '.[0] // empty')
+          if [ -z "$pr" ]; then echo "No open PR to main for $HEAD_BRANCH"; exit 0; fi
+
+          number=$(jq -r .number <<<"$pr")
+          author=$(jq -r .user.login <<<"$pr")
+          sha=$(jq -r .head.sha <<<"$pr")
+          title=$(jq -r .title <<<"$pr")
+          labelled=$(jq -r '[.labels[].name] | index("automerge") != null' <<<"$pr")
+
+          [ "$author" = 'dependabot[bot]' ] || { echo "#$number is by $author, not Dependabot"; exit 0; }
+          [ "$labelled" = true ] || { echo "#$number is not labelled automerge (major update): leaving it for review"; exit 0; }
+          [ "$sha" = "$HEAD_SHA" ] || { echo "#$number has moved on to $sha since CI ran on $HEAD_SHA; its own run decides"; exit 0; }
+
+          gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --squash --delete-branch \
+            --match-head-commit "$HEAD_SHA" --subject "$title (#$number)"
+          gh workflow run ci-cd.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "Merged #$number ($title) and started CI/CD on main" >> "$GITHUB_STEP_SUMMARY"

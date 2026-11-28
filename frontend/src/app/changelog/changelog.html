@@ -1,0 +1,30 @@
+<section>
+  <h2>Changelog</h2>
+  <p class="muted">What's new on the site, newest first.</p>
+  @let list = releases();
+  @if (list === undefined) {
+    <p class="muted">Loading…</p>
+  } @else if (list === null) {
+    <p class="error">Could not load the changelog.</p>
+  } @else {
+    <ol class="releases">
+      @for (r of list; track r.version) {
+        <li [id]="'v' + r.version">
+          <h3>
+            v{{ r.version }}
+            <time [attr.datetime]="r.publishedAt">{{ r.publishedAt | date: 'd MMM y' }}</time>
+          </h3>
+          @if (r.changes.length) {
+            <ul>
+              @for (c of r.changes; track c.pr) {
+                <li>{{ c.text }}</li>
+              }
+            </ul>
+          }
+        </li>
+      } @empty {
+        <li class="muted">No releases yet.</li>
+      }
+    </ol>
+  }
+</section>

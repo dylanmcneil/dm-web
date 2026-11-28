@@ -1,0 +1,119 @@
+# PR titles follow Conventional Commits (checked by pr-title.yml), e.g. "build(deps): bump ...".
+# Each merged update releases a patch version.
+#
+# Patch and minor updates (and Docker digest refreshes) merge themselves once CI/CD is green:
+# see dependabot-automerge.yml. Major updates wait for a person.
+#
+# Checked daily, so updates (and security fixes) arrive within a day of becoming eligible.
+#
+# cooldown: a new release is only proposed once it has been out for a week, which keeps us clear of
+# the window in which hijacked or broken releases are usually caught and pulled.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: daily
+      time: '05:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: daily
+      time: '05:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*', 'angular-eslint', '@angular-eslint/*']
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: daily
+      time: '05:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    # Minor and patch updates are grouped and merge themselves; a major comes as its own PR, for a person,
+    # rather than making the whole group major so that nothing in it auto-merges
+    groups:
+      e2e-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Node's types follow the Node version (frontend/.nvmrc), which moves to the next LTS by hand
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+      # TypeScript stays on the frontend's major (Angular decides when that can move); move both together
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+
+  # compose.yaml: the local Kafka broker for the market (`docker compose up -d`)
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: daily
+      time: '05:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: '05:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']
+
+  # / is the app's Dockerfile, /.github/tools the pinned scanner images.
+  # Images are pinned by digest, so a rebuilt base image (OS security fixes) also arrives as a PR.
+  - package-ecosystem: docker
+    directories: [/, /.github/tools]
+    schedule:
+      interval: daily
+      time: '05:00'
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # Stay on LTS lines; move to the next LTS by hand (Node 28, Java 29), together with
+      # frontend/.nvmrc and the Java toolchain in build.gradle and ci-cd.yml.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      - dependency-name: eclipse-temurin
+        update-types: [version-update:semver-major]
+    groups:
+      scanners:
+        patterns: ['*gitleaks*', '*trivy*', '*semgrep*', '*zizmor*', '*actionlint*', '*zaproxy*']

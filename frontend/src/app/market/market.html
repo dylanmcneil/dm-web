@@ -1,0 +1,201 @@
+<section class="market">
+  <div class="heading">
+    <h2>Market</h2>
+    @if (state() === 'ready') {
+      <span class="status" [class]="status()" role="status">
+        <span class="dot" aria-hidden="true"></span>
+        {{
+          status() === 'live' ? 'Live' : status() === 'connecting' ? 'Connecting…' : 'Reconnecting…'
+        }}
+      </span>
+    }
+  </div>
+  <p class="intro">
+    A virtual stock exchange of made-up companies. Simulated traders publish every order they fill
+    to a <strong>Kafka</strong> topic; the server rebuilds prices from that topic and streams each
+    trade here as it happens.
+  </p>
+
+  @switch (state()) {
+    @case ('loading') {
+      <p class="muted">Opening the market…</p>
+    }
+    @case ('offline') {
+      <p class="offline" role="alert">
+        The market is closed right now: the server is running without its Kafka broker.
+      </p>
+    }
+    @case ('ready') {
+      <dl class="stats">
+        <div>
+          <dt>Market</dt>
+          <dd [class]="direction(summary().averageChange)">
+            {{ summary().averageChange > 0 ? '▲ +' : summary().averageChange < 0 ? '▼ ' : ''
+            }}{{ summary().averageChange | number: '1.2-2' }}%
+          </dd>
+        </div>
+        <div>
+          <dt>Volume</dt>
+          <dd>{{ summary().volume | number }}</dd>
+        </div>
+        <div>
+          <dt>Trades</dt>
+          <dd>{{ summary().trades | number }}</dd>
+        </div>
+        <div>
+          <dt>Up / down</dt>
+          <dd>{{ summary().advancing }} / {{ summary().declining }}</dd>
+        </div>
+      </dl>
+
+      @if (selected(); as q) {
+        @if (chart(); as c) {
+          <figure class="chart">
+            <figcaption>
+              <span class="who"
+                ><strong>{{ q.symbol }}</strong> {{ q.name }}
+                <span class="muted">· {{ q.sector }}</span></span
+              >
+              <span class="price">
+                {{ c.point ? (c.point.price | number: '1.2-2') : (q.last | number: '1.2-2') }}
+                @if (c.point) {
+                  <span class="muted">
+                    {{ c.point.ago === 0 ? 'latest trade' : c.point.ago + ' trades ago' }}</span
+                  >
+                } @else {
+                  <span [class]="direction(q.change)">
+                    {{ q.change > 0 ? '▲ +' : q.change < 0 ? '▼ ' : ''
+                    }}{{ q.change | number: '1.2-2' }} ({{ q.changePercent | number: '1.2-2' }}%)
+                  </span>
+                }
+              </span>
+            </figcaption>
+            <div class="plot">
+              <svg
+                [attr.viewBox]="'0 0 ' + chartSize.width + ' ' + chartSize.height"
+                preserveAspectRatio="none"
+                role="img"
+                [attr.aria-label]="
+                  q.name +
+                  ' over its last ' +
+                  q.history.length +
+                  ' trades: ' +
+                  (q.last | number: '1.2-2') +
+                  ', opened at ' +
+                  (q.open | number: '1.2-2')
+                "
+                (pointermove)="onPointer($event)"
+                (pointerleave)="hover.set(null)"
+              >
+                <line
+                  class="open"
+                  x1="0"
+                  [attr.x2]="chartSize.width"
+                  [attr.y1]="c.openY"
+                  [attr.y2]="c.openY"
+                />
+                <path class="line" [attr.d]="c.path" vector-effect="non-scaling-stroke" />
+                @if (c.point; as p) {
+                  <line
+                    class="crosshair"
+                    [attr.x1]="p.x"
+                    [attr.x2]="p.x"
+                    y1="0"
+                    [attr.y2]="chartSize.height"
+                    vector-effect="non-scaling-stroke"
+                  />
+                }
+              </svg>
+              @if (c.point; as p) {
+                <span
+                  class="marker"
+                  aria-hidden="true"
+                  [style.left.%]="(p.x / chartSize.width) * 100"
+                  [style.top.%]="(p.y / chartSize.height) * 100"
+                ></span>
+              }
+              <div class="axis" aria-hidden="true">
+                <span>{{ c.top | number: '1.2-2' }}</span>
+                <span>{{ c.bottom | number: '1.2-2' }}</span>
+              </div>
+            </div>
+            <p class="legend muted">
+              Last {{ q.history.length }} trades. Dashed line: today's open ({{
+                q.open | number: '1.2-2'
+              }}). High {{ q.high | number: '1.2-2' }}, low {{ q.low | number: '1.2-2' }}.
+            </p>
+          </figure>
+        }
+      }
+
+      <div class="table-wrap">
+        <table class="quotes">
+          <caption class="visually-hidden">
+            Listings
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Listing</th>
+              <th scope="col" class="num">Last</th>
+              <th scope="col" class="num">Change</th>
+              <th scope="col" class="num">Volume</th>
+              <th scope="col" class="trend">Trend</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (q of quotes(); track q.symbol) {
+              <tr
+                [class.selected]="q.symbol === selected()?.symbol"
+                [class.traded]="q.symbol === lastTraded()"
+              >
+                <th scope="row">
+                  <button
+                    type="button"
+                    class="link symbol"
+                    (click)="select(q.symbol)"
+                    [attr.aria-pressed]="q.symbol === selected()?.symbol"
+                  >
+                    {{ q.symbol }}
+                  </button>
+                  <span class="name">{{ q.name }}</span>
+                </th>
+                <td class="num">{{ q.last | number: '1.2-2' }}</td>
+                <td class="num" [class]="direction(q.change)">
+                  {{ q.change > 0 ? '▲ +' : q.change < 0 ? '▼ ' : ''
+                  }}{{ q.changePercent | number: '1.2-2' }}%
+                </td>
+                <td class="num">{{ q.volume | number }}</td>
+                <td class="trend">
+                  <svg
+                    [attr.viewBox]="'0 0 ' + sparkSize.width + ' ' + sparkSize.height"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path [attr.d]="spark(q)" vector-effect="non-scaling-stroke" />
+                  </svg>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Latest trades</h3>
+      <ol class="feed" aria-live="off">
+        @for (t of trades(); track t.id) {
+          <li>
+            <time [attr.datetime]="t.time">{{ t.time | date: 'HH:mm:ss' }}</time>
+            <span class="side" [class]="t.side === 'BUY' ? 'up' : 'down'">{{ t.side }}</span>
+            <span class="what"
+              >{{ t.quantity | number }} <strong>{{ t.symbol }}</strong> &#64;
+              {{ t.price | number: '1.2-2' }}</span
+            >
+            <span class="trader">{{ t.trader }}</span>
+          </li>
+        } @empty {
+          <li class="muted empty">Waiting for the first trade…</li>
+        }
+      </ol>
+    }
+  }
+</section>

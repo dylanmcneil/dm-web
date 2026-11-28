@@ -1,0 +1,154 @@
+name: Daily vulnerability scan
+
+# CI scans dependencies and the image when they change, but new vulnerabilities are published every day against
+# code that has not changed. This re-scans, with the newest Trivy databases:
+# - main's locked dependencies (gradle.lockfile, package-lock.json), and
+# - the image the live site runs (the version /actuator/info reports; the newest release if the site does not answer)
+# for fixable vulnerabilities of any severity, the same gate as CI.
+#
+# Findings fail the run and open an issue (or comment on the one already open). A clean run closes it.
+# Dependabot security updates usually fix them on their own; the issue says what to look at if not.
+# To accept a finding, add it to .trivyignore with the reason, as for CI.
+on:
+  schedule:
+    - cron: '30 6 * * *' # daily, 06:30 UTC (after Dependabot's 05:00 London run)
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+  ISSUE_TITLE: 'Daily vulnerability scan: fixable vulnerabilities'
+
+jobs:
+  scan:
+    name: Scan main and the live image (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The newest databases that CI saved on main. Trivy still checks they are current and downloads newer ones if not.
+      - name: Restore Trivy databases
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/trivy/db
+            ${{ runner.temp }}/trivy/java-db
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+
+      - name: Find the live version
+        id: live
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://dylanmcneil.com' }}
+        run: |
+          # The site may be waking up on Render's free plan, so allow it a minute
+          version=$(curl -fsS --retry 5 --retry-delay 10 --retry-all-errors --max-time 30 "$SITE_URL/actuator/info" \
+            | jq -r '.build.version // empty' || true)
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag=$version" >> "$GITHUB_OUTPUT"
+            echo "Live site runs v$version"
+          else
+            echo "::warning::$SITE_URL did not report a release version (got '${version}'); scanning the newest release (latest)"
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Trivy exits 2 for findings, 1 for its own errors: an error fails the step rather than being reported as findings.
+      # .github/tools/Dockerfile is a list of pinned images, never built (as in CI).
+      - name: Scan
+        id: scan
+        env:
+          TAG: ${{ steps.live.outputs.tag }}
+        run: |
+          set -uo pipefail
+          trivy=$(bash .github/scripts/tool-image.sh trivy)
+          docker pull --quiet "$IMAGE:$TAG" || exit 1
+
+          docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
+            fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
+            --skip-files .github/tools/Dockerfile . > fs.txt 2> fs.log
+          fs=$?
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
+            -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
+            image --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
+            "$IMAGE:$TAG" > image.txt 2> image.log
+          img=$?
+
+          cat fs.log fs.txt image.log image.txt
+          for s in "$fs" "$img"; do
+            [ "$s" -eq 0 ] || [ "$s" -eq 2 ] || { echo "::error::Trivy failed (exit $s); see the log above"; exit 1; }
+          done
+
+          # status, results file, what was scanned. Issue bodies are capped at 65536 characters.
+          section() {
+            if [ "$1" -eq 2 ]; then
+              echo "### Found in $3"
+              echo '```'
+              head -c 25000 "$2"
+              echo '```'
+            else
+              echo "### Clean: $3"
+            fi
+            echo ""
+          }
+          {
+            echo "Scanned with the newest Trivy databases on $(date -u +%Y-%m-%d)."
+            echo ""
+            section "$fs" fs.txt "main's dependencies ($GITHUB_SHA)"
+            section "$img" image.txt "the live image, \`$IMAGE:$TAG\`"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$fs" -eq 2 ] || [ "$img" -eq 2 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOUND: ${{ steps.scan.outputs.found }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title --jq ".[] | select(.title == env.ISSUE_TITLE) | .number" | head -n1)
+
+          if [ "$FOUND" = true ]; then
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file report.md
+              echo "Commented on #$open"
+            else
+              {
+                echo "The daily scan found fixable vulnerabilities. Dependabot security updates usually"
+                echo "fix these within a day; if one has not, update the dependency (or the base image) by hand, or accept"
+                echo "it in \`.trivyignore\` with the reason. This issue closes itself after the next clean scan."
+                echo ""
+                cat report.md
+              } > body.md
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body-file body.md
+            fi
+            echo "::error::Fixable vulnerabilities found; see the run summary"
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --repo "$GITHUB_REPOSITORY" --comment "Today's scan is clean. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Closed #$open"
+          fi

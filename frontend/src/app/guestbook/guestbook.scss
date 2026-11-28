@@ -1,0 +1,63 @@
+.messages {
+  list-style: none;
+  padding: 0;
+
+  li {
+    border-top: 1px solid var(--divider);
+    padding: 0.75rem 0;
+  }
+
+  .meta {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  time {
+    color: var(--subtle);
+    font-size: 0.85rem;
+  }
+
+  .delete {
+    margin-left: auto;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.85rem;
+    background: transparent;
+    color: var(--danger);
+    border-color: var(--danger-border);
+  }
+
+  p {
+    margin: 0.25rem 0 0;
+    white-space: pre-wrap;
+  }
+}
+
+// Off-screen rather than display:none, which some bots skip
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.count {
+  color: var(--subtle);
+  font-size: 0.8rem;
+
+  &.near {
+    color: var(--danger);
+  }
+}
+
+.more {
+  background: transparent;
+  color: var(--accent);
+}

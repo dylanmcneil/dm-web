@@ -1,0 +1,61 @@
+.muted,
+.hint {
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 0.8rem;
+}
+
+.notice {
+  color: var(--accent);
+}
+
+.editor {
+  label {
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+    color: var(--label);
+
+    &.inline {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+  }
+
+  textarea {
+    min-height: 22rem;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.85rem;
+  }
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.pane-label {
+  font-size: 0.9rem;
+  color: var(--label);
+}
+
+.preview {
+  margin-top: 0.25rem;
+  min-height: 22rem;
+  max-height: 32rem;
+  overflow: auto;
+  padding: 0 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}

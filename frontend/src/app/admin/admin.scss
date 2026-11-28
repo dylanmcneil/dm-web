@@ -1,0 +1,169 @@
+section {
+  margin-bottom: 2.5rem;
+}
+
+h3 {
+  margin: 0 0 0.75rem;
+}
+
+.muted,
+.hint {
+  color: var(--muted);
+}
+
+.hint {
+  font-size: 0.8rem;
+}
+
+.notice {
+  color: var(--accent);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.stat {
+  display: grid;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  background: var(--surface);
+
+  .value {
+    font-size: 1.6rem;
+    font-weight: 600;
+  }
+
+  .label {
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  .health {
+    color: var(--danger);
+
+    &.up {
+      color: light-dark(#1a7f37, #3fb950);
+    }
+  }
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+
+  h3 {
+    margin: 0;
+  }
+}
+
+.button {
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+
+  th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  th,
+  td {
+    padding: 0.5rem 0.4rem;
+    border-bottom: 1px solid var(--divider);
+  }
+}
+
+.row-actions {
+  text-align: right;
+  white-space: nowrap;
+
+  > * + * {
+    margin-left: 0.75rem;
+  }
+}
+
+.badge {
+  font-size: 0.75rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+
+  &.draft {
+    border-color: var(--border);
+    color: var(--muted);
+  }
+}
+
+button.danger {
+  background: transparent;
+  color: var(--danger);
+  border-color: var(--danger-border);
+
+  &.link {
+    border: 0;
+  }
+}
+
+.search {
+  grid-template-columns: 1fr auto;
+  margin-bottom: 0.75rem;
+}
+
+.bulk {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.message-list {
+  list-style: none;
+  padding: 0;
+
+  li {
+    border-top: 1px solid var(--divider);
+    padding: 0.6rem 0;
+  }
+
+  label {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+  }
+
+  time {
+    margin-left: 0.5rem;
+    color: var(--subtle);
+    font-size: 0.8rem;
+  }
+
+  .body {
+    display: block;
+    white-space: pre-wrap;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

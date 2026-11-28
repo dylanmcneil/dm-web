@@ -1,0 +1,231 @@
+<h2>Admin</h2>
+<app-admin-tabs />
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+@let m = metrics();
+<section>
+  <div class="section-head">
+    <h3>Metrics</h3>
+    <div class="controls">
+      @if (m) {
+        <span class="hint">Since the last restart · updated {{ m.at | date: 'HH:mm:ss' }}</span>
+      }
+      <button type="button" (click)="toggleLive()" [attr.aria-pressed]="!live()">
+        {{ live() ? 'Pause' : 'Resume' }}
+      </button>
+    </div>
+  </div>
+
+  <div class="stats" aria-label="Overview">
+    <div class="stat">
+      <span class="value health" [class.up]="health()?.status === 'UP'">{{
+        health()?.status ?? '–'
+      }}</span>
+      <span class="label">health</span>
+    </div>
+    <div class="stat">
+      <span class="value">{{ m ? duration(m.uptimeSeconds) : '–' }}</span>
+      <span class="label">uptime</span>
+    </div>
+    <div class="stat">
+      <span class="value">{{ m?.server?.requests ?? '–' }}</span>
+      <span class="label">requests</span>
+    </div>
+    <div class="stat">
+      <span class="value" [class.bad]="!!m?.server?.serverErrors">{{
+        m?.server?.serverErrors ?? '–'
+      }}</span>
+      <span class="label">server errors</span>
+    </div>
+    <div class="stat">
+      <span class="value" [class.bad]="!!m?.site?.logErrors">{{ m?.site?.logErrors ?? '–' }}</span>
+      <span class="label">logged errors</span>
+    </div>
+    <div class="stat">
+      <span class="value">{{ m?.site?.logWarnings ?? '–' }}</span>
+      <span class="label">logged warnings</span>
+    </div>
+  </div>
+</section>
+
+@if (m) {
+  <section>
+    <h3>Requests served</h3>
+    <div class="scroll">
+      <table aria-label="Requests served">
+        <thead>
+          <tr>
+            <th>Endpoint</th>
+            <th class="n">Requests</th>
+            <th class="n">4xx</th>
+            <th class="n">5xx</th>
+            <th class="n">Mean</th>
+            <th class="n" title="Slowest in the last couple of minutes">Recent max</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of m.server.endpoints; track e.name) {
+            <tr>
+              <td class="name" [title]="e.name">{{ e.name }}</td>
+              <td class="n">{{ e.count }}</td>
+              <td class="n">{{ e.clientErrors }}</td>
+              <td class="n" [class.bad]="e.serverErrors">{{ e.serverErrors }}</td>
+              <td class="n">{{ ms(e.meanMs) }}</td>
+              <td class="n">{{ ms(e.maxMs) }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="muted">No requests yet.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (m.server.requests > 0 && m.server.endpoints.length) {
+      <p class="hint">
+        The {{ m.server.endpoints.length }} busiest. Health checks and the market's live stream are
+        not counted.
+      </p>
+    }
+  </section>
+
+  <section>
+    <h3>Calls to GitHub</h3>
+    <div class="scroll">
+      <table aria-label="Calls to GitHub">
+        <thead>
+          <tr>
+            <th>Call</th>
+            <th class="n">Calls</th>
+            <th class="n">Failed</th>
+            <th class="n">Mean</th>
+            <th class="n" title="Slowest in the last couple of minutes">Recent max</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (e of m.client.endpoints; track e.name) {
+            <tr>
+              <td class="name" [title]="e.name">{{ e.name }}</td>
+              <td class="n">{{ e.count }}</td>
+              <td class="n" [class.bad]="e.serverErrors + e.clientErrors">
+                {{ e.serverErrors + e.clientErrors }}
+              </td>
+              <td class="n">{{ ms(e.meanMs) }}</td>
+              <td class="n">{{ ms(e.maxMs) }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="muted">
+                None yet: the projects and changelog are fetched when first viewed.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="groups">
+    <div>
+      <h3>Server</h3>
+      @if (span() > 0) {
+        <p class="hint">Lines show the last {{ duration(span()) }}.</p>
+      }
+      <dl>
+        @let t = trend();
+        <dt>Heap</dt>
+        <dd>
+          <app-sparkline [values]="t.heap" label="Heap used" [format]="bytes" />
+          {{ bytes(m.jvm.heapUsed) }} of {{ bytes(m.jvm.heapMax) }}
+        </dd>
+        <dt>CPU</dt>
+        <dd>
+          <app-sparkline [values]="t.cpu" label="App CPU" [format]="percent" fromZero />
+          {{ percent(m.jvm.processCpu) }} of {{ cpus(m.jvm.cpus) }}
+        </dd>
+        <dt>Threads</dt>
+        <dd>
+          <app-sparkline [values]="t.threads" label="Threads" />
+          {{ m.jvm.threads ?? '–' }}
+        </dd>
+        <dt>GC pauses</dt>
+        <dd>
+          <app-sparkline
+            [values]="t.gcMs"
+            label="GC pause time per minute"
+            [format]="ms"
+            fromZero
+          />
+          {{ m.jvm.gcPauses }} ({{ ms(m.jvm.gcPauseMs) }})
+        </dd>
+        @if (m.database; as db) {
+          <dt>Database connections</dt>
+          <dd>
+            <app-sparkline [values]="t.connections" label="Connections in use" fromZero />
+            {{ db.active ?? '–' }} in use of {{ db.max }}, {{ db.pending ?? 0 }} waiting
+          </dd>
+        }
+      </dl>
+    </div>
+
+    <div>
+      <h3>Health checks</h3>
+      <dl>
+        @for (c of components(); track c.name) {
+          <dt>{{ c.name }}</dt>
+          <dd class="health" [class.up]="c.status === 'UP'">{{ c.status }}</dd>
+        } @empty {
+          <dt class="muted">None reported</dt>
+        }
+      </dl>
+    </div>
+
+    <div>
+      <h3>Visitors</h3>
+      <dl>
+        @for (l of logins(); track l.key) {
+          <dt>Logins: {{ l.key }}</dt>
+          <dd>{{ l.count }}</dd>
+        }
+        @for (g of guestbook(); track g.key) {
+          <dt>Guestbook: {{ g.key }}</dt>
+          <dd>{{ g.count }}</dd>
+        }
+        <dt>Access log waiting / dropped / failed</dt>
+        <dd [class.bad]="m.site.accessLogDropped + m.site.accessLogSaveFailures">
+          {{ m.site.accessLogQueued ?? '–' }} / {{ m.site.accessLogDropped }} /
+          {{ m.site.accessLogSaveFailures }}
+        </dd>
+      </dl>
+    </div>
+
+    @if (m.market; as market) {
+      <div>
+        <h3>Market</h3>
+        <dl>
+          <dt>Last trade</dt>
+          <dd [class.bad]="market.lastTradeAgeSeconds === null || market.lastTradeAgeSeconds > 30">
+            {{
+              market.lastTradeAgeSeconds === null
+                ? 'none yet'
+                : duration(market.lastTradeAgeSeconds) + ' ago'
+            }}
+          </dd>
+          @for (p of published(); track p.key) {
+            <dt>Published: {{ p.key }}</dt>
+            <dd>{{ p.count }}</dd>
+          }
+          @for (c of consumed(); track c.key) {
+            <dt>Consumed: {{ c.key }}</dt>
+            <dd>{{ c.count }}</dd>
+          }
+          <dt>Watching live / turned away</dt>
+          <dd>{{ market.subscribers ?? '–' }} / {{ market.rejectedStreams }}</dd>
+        </dl>
+      </div>
+    }
+  </section>
+}

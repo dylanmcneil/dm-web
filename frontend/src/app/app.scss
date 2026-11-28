@@ -1,0 +1,98 @@
+main {
+  max-width: 48rem;
+  margin: 0 auto 2.5rem;
+  padding: 0 1.25rem;
+}
+
+// Stays at the top while scrolling, frosted over the page behind it
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin: 0 -1.25rem 2rem;
+  padding: 1rem 1.25rem 0;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-bottom: 1px solid var(--divider);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+
+  a {
+    text-decoration: none;
+  }
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.who {
+  color: var(--muted);
+}
+
+.theme {
+  text-decoration: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-top: 0.75rem;
+
+  a {
+    position: relative;
+    padding: 0.5rem 0;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color 0.2s;
+
+    // Gradient underline that grows from the centre
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--gradient);
+      transform: scaleX(0);
+      transition: transform 0.25s var(--ease-out);
+    }
+
+    &:hover {
+      color: var(--text);
+
+      &::after {
+        transform: scaleX(0.6);
+      }
+    }
+
+    &.active {
+      color: var(--text);
+
+      &::after {
+        transform: scaleX(1);
+      }
+    }
+  }
+}

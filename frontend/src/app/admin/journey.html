@@ -1,0 +1,106 @@
+<h2>Admin</h2>
+<app-admin-tabs />
+
+<p class="back"><a routerLink="/admin/journeys">← All journeys</a></p>
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+@let f = first();
+<section>
+  <h3>Journey</h3>
+  @if (requests() === null) {
+    <p class="muted">Loading…</p>
+  } @else if (!f) {
+    <p class="muted">Nothing recorded for this visit. Requests are kept for 30 days.</p>
+  } @else {
+    <div class="stats" aria-label="Totals">
+      <div class="stat">
+        <span class="value">{{ pages() }}</span>
+        <span class="label">pages</span>
+      </div>
+      <div class="stat">
+        <span class="value">{{ duration(length()) }}</span>
+        <span class="label">on the site</span>
+      </div>
+      <div class="stat">
+        <span class="value">{{ requests()!.length }}</span>
+        <span class="label">requests</span>
+      </div>
+      <div class="stat">
+        <span class="value" [class.bad]="failures() > 0">{{ failures() }}</span>
+        <span class="label">failed</span>
+      </div>
+    </div>
+
+    <dl class="who">
+      <dt>Started</dt>
+      <dd>{{ f.at | date: 'd MMM y, HH:mm:ss' }}</dd>
+      <dt>Came from</dt>
+      <dd [title]="f.referer ?? ''">{{ f.referer ? host(f.referer) : 'Direct, or not known' }}</dd>
+      <dt>IP</dt>
+      <dd>{{ f.ip }}</dd>
+      <dt>Country</dt>
+      <dd [title]="f.country ?? ''">{{ f.country ? (f.country | countryName) : '–' }}</dd>
+      @if (username()) {
+        <dt>Signed in as</dt>
+        <dd>{{ username() }}</dd>
+      }
+      <dt>Browser</dt>
+      <dd class="agent">{{ f.userAgent ?? '–' }}</dd>
+    </dl>
+  }
+</section>
+
+@if (f) {
+  <section>
+    <div class="section-head">
+      <h3>Steps</h3>
+      <label class="toggle">
+        <input
+          type="checkbox"
+          [checked]="showApi()"
+          (change)="showApi.set($any($event.target).checked)"
+        />
+        Show API calls
+      </label>
+    </div>
+    <ol class="timeline">
+      @for (s of shown(); track s.request.id) {
+        @let r = s.request;
+        <li [class.page]="s.page" [class.failed]="r.status >= 400">
+          <time
+            [attr.datetime]="r.at"
+            [title]="(r.at | date: 'd MMM HH:mm:ss') + ' · request id ' + r.requestId"
+            >+{{ duration(s.offset) }}</time
+          >
+          <div class="what">
+            @if (s.page) {
+              <span class="path">{{ r.path }}</span>
+              <span class="meta">
+                {{ r.method === 'VIEW' ? 'in the app' : 'loaded' }}
+                @if (r.status >= 400) {
+                  · {{ r.status }}
+                }
+                @if (s.stay !== null) {
+                  · {{ duration(s.stay) }} on the page
+                } @else {
+                  · last page
+                }
+              </span>
+            } @else {
+              <span class="call">{{ r.method }} {{ r.path }}</span>
+              <span class="meta">{{ r.status }} · {{ r.durationMs }} ms</span>
+            }
+          </div>
+        </li>
+      }
+    </ol>
+    <p class="hint">
+      Pages are page loads and page changes in the app. Time on a page runs until the next page;
+      when they left the last one is not known. Hover a time for its request id, which the Logs tab
+      can filter by.
+    </p>
+  </section>
+}

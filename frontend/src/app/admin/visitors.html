@@ -1,0 +1,200 @@
+<h2>Admin</h2>
+<app-admin-tabs />
+
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+<section>
+  <div class="section-head">
+    <h3>Visitors</h3>
+    <label class="span">
+      Last
+      <select [value]="days()" (change)="setDays($any($event.target).value)">
+        @for (d of spans; track d) {
+          <option [value]="d">{{ d === 1 ? '24 hours' : d + ' days' }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @let s = summary();
+  <div class="stats" aria-label="Totals">
+    <div class="stat">
+      <span class="value">{{ s?.visitors ?? '–' }}</span>
+      <span class="label">visitors (IPs)</span>
+    </div>
+    <div class="stat">
+      <span class="value">{{ s?.requests ?? '–' }}</span>
+      <span class="label">requests</span>
+    </div>
+  </div>
+
+  @if (s) {
+    <div class="tops">
+      <div>
+        <h4>Countries</h4>
+        <ol class="counts">
+          @for (c of s.topCountries; track c.key) {
+            <li>
+              <span [title]="c.key">{{ c.key | countryName }}</span><span class="n">{{
+                c.count
+              }}</span>
+            </li>
+          } @empty {
+            <li class="muted">Unknown: the proxy sent no country header.</li>
+          }
+        </ol>
+      </div>
+      <div>
+        <h4>Referrers</h4>
+        <ol class="counts">
+          @for (c of s.topReferers; track c.key) {
+            <li>
+              <span [title]="c.key">{{ c.key }}</span><span class="n">{{ c.count }}</span>
+            </li>
+          } @empty {
+            <li class="muted">None yet.</li>
+          }
+        </ol>
+      </div>
+      <div>
+        <h4>Pages and API calls</h4>
+        <ol class="counts">
+          @for (c of s.topPaths; track c.key) {
+            <li>
+              <span [title]="c.key">{{ c.key }}</span><span class="n">{{ c.count }}</span>
+            </li>
+          } @empty {
+            <li class="muted">None yet.</li>
+          }
+        </ol>
+      </div>
+    </div>
+
+    <h4>Busiest visitors</h4>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>IP</th>
+            <th>Country</th>
+            <th>Requests</th>
+            <th>First seen</th>
+            <th>Last seen</th>
+            <th>User</th>
+            <th>Browser</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (v of s.topVisitors; track v.ip) {
+            <tr>
+              <td>
+                <button
+                  type="button"
+                  class="link"
+                  (click)="trace(v.ip)"
+                  [attr.aria-label]="'Show requests from ' + v.ip"
+                >
+                  {{ v.ip }}
+                </button>
+              </td>
+              <td [title]="v.country ?? ''">{{ v.country ? (v.country | countryName) : '–' }}</td>
+              <td>{{ v.requests }}</td>
+              <td>{{ v.firstSeen | date: 'd MMM HH:mm' }}</td>
+              <td>{{ v.lastSeen | date: 'd MMM HH:mm' }}</td>
+              <td>{{ v.username ?? '' }}</td>
+              <td class="agent" [title]="v.userAgent ?? ''">{{ v.userAgent ?? '' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="muted">No visits yet.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>
+
+<section>
+  <h3>Requests</h3>
+  <form
+    class="filters"
+    role="search"
+    (submit)="$event.preventDefault(); search(ipInput.value, pathInput.value)"
+  >
+    <input #ipInput type="search" placeholder="IP" aria-label="Filter by IP" [value]="ip()" />
+    <input
+      #pathInput
+      type="search"
+      placeholder="Path contains"
+      aria-label="Filter by path"
+      [value]="path()"
+    />
+    <button type="submit">Search</button>
+    @if (ip() || path()) {
+      <button type="button" (click)="clearFilters()">Clear</button>
+    }
+  </form>
+
+  <div class="scroll">
+    <table class="requests">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Request</th>
+          <th>Status</th>
+          <th>ms</th>
+          <th>IP</th>
+          <th>Country</th>
+          <th>From</th>
+          <th>User</th>
+          <th>Visit</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of requests(); track r.id) {
+          <tr [class.failed]="r.status >= 400">
+            <td>
+              <time [attr.datetime]="r.at" [title]="'Request id ' + r.requestId">{{
+                r.at | date: 'd MMM HH:mm:ss'
+              }}</time>
+            </td>
+            <td class="path" [title]="r.userAgent ?? ''">{{ r.method }} {{ r.path }}</td>
+            <td>{{ r.status }}</td>
+            <td>{{ r.durationMs }}</td>
+            <td>
+              <button type="button" class="link" (click)="trace(r.ip)">{{ r.ip }}</button>
+            </td>
+            <td [title]="r.country ?? ''">{{ r.country ? (r.country | countryName) : '–' }}</td>
+            <td [title]="r.referer ?? ''">{{ r.referer ? host(r.referer) : '' }}</td>
+            <td>{{ r.username ?? '' }}</td>
+            <td>
+              @if (r.visit) {
+                <a
+                  [routerLink]="['/admin/journeys', r.visit]"
+                  [attr.aria-label]="
+                    'Follow the visit of the request at ' + (r.at | date: 'HH:mm:ss')
+                  "
+                  >Follow</a
+                >
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="9" class="muted">No requests match.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (more()) {
+    <button type="button" class="more" (click)="loadRequests(true)">Load more</button>
+  }
+  <p class="hint">
+    Page views and API calls, kept for 30 days. Static files, health checks and the Logs tab's
+    polling are not recorded. Hover a time for its request id, which the Logs tab can filter by.
+  </p>
+</section>
