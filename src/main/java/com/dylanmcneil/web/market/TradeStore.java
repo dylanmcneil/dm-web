@@ -2,13 +2,13 @@ package com.dylanmcneil.web.market;
 
 import com.dylanmcneil.web.market.MarketBook.Saved;
 import com.dylanmcneil.web.market.Trade.Side;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 
 /**
  * Keeps every trade in the database ({@code market_trade}), so the market outlives the broker. On startup, before
@@ -31,10 +33,24 @@ import java.util.Map;
  *
  * <p>Needed because the embedded broker's log is gone after a restart (and Render's free plan restarts the app
  * whenever it has been idle). On with {@code market.store-trades} (the default).
+ *
+ * <p>{@link #save} only queues the trade; {@link #flush} writes the queue every couple of seconds as one batch, so
+ * the Kafka consumer never waits on the database and the market costs one transaction per flush rather than one
+ * per trade (four a second). If the database falls behind and the queue fills, new trades are not saved: the market
+ * runs on Kafka regardless, and a restart then reopens from slightly older prices.
  */
 @Component
 @ConditionalOnBooleanProperty({"market.enabled", "market.store-trades"})
 public class TradeStore implements SmartInitializingSingleton {
+
+	/** About 40 minutes of trades at the default four a second. */
+	static final int QUEUE_CAPACITY = 10_000;
+
+	/** A trade already stored (read twice off Kafka) is left as it is. */
+	private static final String INSERT = """
+			insert into market_trade (id, symbol, side, quantity, price, trader, traded_at)
+			values (?, ?, ?, ?, ?, ?, ?)
+			on conflict do nothing""";
 
 	private static final Logger LOG = LoggerFactory.getLogger(TradeStore.class);
 
@@ -42,6 +58,9 @@ public class TradeStore implements SmartInitializingSingleton {
 	private final MarketBook book;
 	private final MarketProperties props;
 	private final Clock clock;
+	private final BlockingQueue<Trade> queue = new ArrayBlockingQueue<>(QUEUE_CAPACITY);
+	/** Set once a full queue has been logged, so it is logged once per stall rather than for every trade. */
+	private volatile boolean warnedFull;
 
 	@Autowired
 	public TradeStore(JdbcClient jdbc, MarketBook book, MarketProperties props) {
@@ -55,20 +74,34 @@ public class TradeStore implements SmartInitializingSingleton {
 		this.clock = clock;
 	}
 
-	/** Saves a trade. A trade already stored (read twice off Kafka) is left as it is. */
+	/** Queues a trade for the next {@link #flush}. */
 	public void save(Trade trade) {
+		if (!queue.offer(trade) && !warnedFull) {
+			warnedFull = true;
+			LOG.warn("Trade queue full ({} trades): new trades are not being saved", QUEUE_CAPACITY);
+		}
+	}
+
+	/** Writes the queued trades as one batch. Also runs on shutdown, so a clean restart loses none. */
+	@Scheduled(fixedDelayString = "PT2S")
+	@PreDestroy
+	public synchronized void flush() {
+		List<Trade> batch = new ArrayList<>();
+		queue.drainTo(batch);
+		if (batch.isEmpty()) {
+			return;
+		}
+		warnedFull = false;
 		try {
-			jdbc.sql("""
-					insert into market_trade (id, symbol, side, quantity, price, trader, traded_at)
-					values (?, ?, ?, ?, ?, ?, ?)""")
-					.params(trade.id(), trade.symbol(), trade.side().name(), trade.quantity(), trade.price(),
-							trade.trader(), OffsetDateTime.ofInstant(trade.time(), ZoneOffset.UTC))
-					.update();
-		} catch (DuplicateKeyException e) {
-			// Already stored
+			JdbcClient.BatchSpec insert = jdbc.sql(INSERT).batch();
+			for (Trade trade : batch) {
+				insert.entry(List.of(trade.id(), trade.symbol(), trade.side().name(), trade.quantity(), trade.price(),
+						trade.trader(), OffsetDateTime.ofInstant(trade.time(), ZoneOffset.UTC)));
+			}
+			insert.update();
 		} catch (DataAccessException e) {
-			// The market keeps running on Kafka; this trade just won't survive a restart
-			LOG.warn("Could not save trade {}: {}", trade.id(), e.getMostSpecificCause().toString());
+			// The market keeps running on Kafka; these trades just won't survive a restart
+			LOG.warn("Could not save {} trades: {}", batch.size(), e.getMostSpecificCause().toString());
 		}
 	}
 

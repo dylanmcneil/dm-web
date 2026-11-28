@@ -275,7 +275,8 @@ def npmBuild = tasks.register('npmBuild', Exec) {
 	commandLine npm, 'run', 'build'
 	inputs.dir('frontend/src')
 	inputs.dir('frontend/public')
-	inputs.files('frontend/angular.json', 'frontend/package-lock.json', 'frontend/tsconfig.json', 'frontend/tsconfig.app.json')
+	inputs.files('frontend/angular.json', 'frontend/package-lock.json', 'frontend/tsconfig.json', 'frontend/tsconfig.app.json',
+		'frontend/precompress.mjs')
 	outputs.dir(frontendDist)
 }
 
