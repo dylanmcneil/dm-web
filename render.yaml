@@ -1,6 +1,6 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
 # Render does not build anything. Each merge to main is released by GitHub Actions as an image,
-# ghcr.io/dylanmcneil/dylanmcneil-web:X.Y.Z, and the pipeline calls the deploy hook with that exact image
+# ghcr.io/dylanmcneil/dm-web:X.Y.Z, and the pipeline calls the deploy hook with that exact image
 # (&imgURL=...). Rolling back means redeploying an older tag (the "Deploy a release" workflow).
 # `latest` below is only what a manual deploy from the Render dashboard picks.
 services:
@@ -8,7 +8,7 @@ services:
     name: dylanmcneil-web
     runtime: image
     image:
-      url: ghcr.io/dylanmcneil/dylanmcneil-web:latest
+      url: ghcr.io/dylanmcneil/dm-web:latest
       creds:
         # Render, then Settings, then Registry Credentials: registry GitHub, a classic PAT with read:packages
         fromRegistryCreds:

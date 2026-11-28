@@ -3,7 +3,7 @@
 #
 # Usage: render-deploy.sh <version>        e.g. render-deploy.sh 1.4.0
 # Env:   RENDER_DEPLOY_HOOK_URL  the service's deploy hook (already carries ?key=...)
-#        IMAGE                   e.g. ghcr.io/dylanmcneil/dylanmcneil-web
+#        IMAGE                   e.g. ghcr.io/dylanmcneil/dm-web
 #        SITE_URL                e.g. https://dylanmcneil.com
 set -euo pipefail
 

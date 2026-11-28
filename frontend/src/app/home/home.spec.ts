@@ -15,9 +15,9 @@ const post = (id: number): PostSummary => ({
 });
 
 const project: Project = {
-  name: 'dylanmcneil-web',
+  name: 'dm-web',
   description: 'This site',
-  url: 'https://github.com/dylanmcneil/dylanmcneil-web',
+  url: 'https://github.com/dylanmcneil/dm-web',
   language: 'Java',
   stars: 2,
   pushedAt: '2026-11-25T10:00:00Z',
