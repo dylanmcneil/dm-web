@@ -1,0 +1,6 @@
+10010	IGNORE	(Cookie No HttpOnly Flag: only XSRF-TOKEN, which the SPA must read to echo it as X-XSRF-TOKEN; see SecurityConfig)
+10055	IGNORE	(CSP: img-src https: lets blog posts show images from other sites; style-src 'unsafe-inline' is needed for Angular's component styles. SecurityConfig.CONTENT_SECURITY_POLICY explains both, and SpaRoutingTests pins the exact policy)
+10015	IGNORE	(Informational. Re-examine Cache-control: index.html and the API revalidate on purpose; hashed bundles are immutable)
+10049	IGNORE	(Informational. Storable/cacheable content: as intended, see README Security, Caching)
+10109	IGNORE	(Informational. Modern Web Application: it is an Angular SPA)
+10112	IGNORE	(Informational. Session Management Response Identified: the XSRF-TOKEN and visit cookies)

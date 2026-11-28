@@ -52,7 +52,8 @@ class AuthSecurityTests {
 				.andExpect(jsonPath("$.authenticated").value(false))
 				.andExpect(jsonPath("$.admin").value(false))
 				.andExpect(cookie().exists("XSRF-TOKEN"))
-				.andExpect(cookie().httpOnly("XSRF-TOKEN", false));
+				.andExpect(cookie().httpOnly("XSRF-TOKEN", false))
+				.andExpect(cookie().sameSite("XSRF-TOKEN", "Lax"));
 	}
 
 	@Test
