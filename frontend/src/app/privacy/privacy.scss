@@ -1,0 +1,19 @@
+table {
+  font-size: 0.9rem;
+
+  td {
+    vertical-align: top;
+  }
+}
+
+.choice {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.note,
+.updated {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
