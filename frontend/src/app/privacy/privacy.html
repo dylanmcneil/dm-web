@@ -1,0 +1,120 @@
+<article class="prose">
+  <h2>Privacy</h2>
+  <p>
+    This is a personal site run by {{ site.name }}, who decides what is recorded here and is
+    responsible for it. There are no adverts, no third-party analytics and no tracking across other
+    sites.
+  </p>
+
+  <h3>What is recorded</h3>
+  <p>For each page you load or move to, and each request your browser makes to the site:</p>
+  <ul>
+    <li>the time, the page or address, and whether it worked</li>
+    <li>your IP address, and the country it is in (as told by Cloudflare)</li>
+    <li>the page that linked you here, if your browser says</li>
+    <li>your browser's name and version (its user agent)</li>
+    <li>
+      a random visit id, so the requests of one visit can be seen together, in order (see
+      <a href="#choice">below</a>)
+    </li>
+  </ul>
+  <p>
+    Images, scripts and other files are not recorded. If you sign the
+    <a routerLink="/guestbook">guestbook</a>, it keeps the name and message you write, which
+    everyone can read.
+  </p>
+
+  <h3>Why</h3>
+  <p>
+    To keep the site working and secure (finding errors, slow pages and abuse), and to see how
+    people use it, so it can be improved. The legal basis is legitimate interests. Nothing is sold
+    or shared for marketing, and nothing is used to make decisions about you.
+  </p>
+
+  <h3>How long</h3>
+  <p>
+    These records are deleted after 30 days. They are left out of backups. The guestbook keeps
+    messages until they are removed.
+  </p>
+
+  <h3>Who else handles it</h3>
+  <p>
+    The site is hosted by <a href="https://render.com/privacy">Render</a>, keeps its database with
+    <a href="https://neon.com/privacy-policy">Neon</a> and is served through
+    <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>, which handle it on the
+    site's behalf and may keep their own logs. Some of this may be processed outside the UK.
+  </p>
+
+  <h3>Cookies and storage</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>What it is for</th>
+        <th>How long</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>visit</code></td>
+        <td>
+          A random id for this visit, so its requests can be followed from page to page. Optional:
+          you can turn it off below.
+        </td>
+        <td>Until 30 minutes after your last request</td>
+      </tr>
+      <tr>
+        <td><code>no-visit</code></td>
+        <td>Remembers that you turned the visit id off</td>
+        <td>A year</td>
+      </tr>
+      <tr>
+        <td><code>XSRF-TOKEN</code></td>
+        <td>Security: stops other sites sending forms here as you</td>
+        <td>Until you close the browser</td>
+      </tr>
+      <tr>
+        <td><code>__Host-SESSION</code></td>
+        <td>Keeps the site's owner signed in. Only set when signing in.</td>
+        <td>Until signing out, or an hour idle</td>
+      </tr>
+      <tr>
+        <td><code>theme</code> (local storage)</td>
+        <td>Your light or dark choice, if you made one. It never leaves your browser.</td>
+        <td>Until you clear it</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 id="choice">Your choice</h3>
+  <label class="choice">
+    <input
+      type="checkbox"
+      [checked]="!preference.optedOut()"
+      [disabled]="preference.gpc"
+      (change)="toggle($event)"
+    />
+    Let the site follow my visit from page to page
+  </label>
+  @if (preference.gpc) {
+    <p class="note">
+      Off, because your browser sends Global Privacy Control, which this site honours.
+    </p>
+  } @else if (preference.optedOut()) {
+    <p class="note">
+      Off. Your requests are still recorded as listed above, but not linked to each other. This is
+      remembered in this browser for a year.
+    </p>
+  }
+
+  <h3>Your rights</h3>
+  <p>
+    You can ask for a copy of what is held about you, or ask for it to be corrected or deleted, and
+    you can object to it being recorded. Because the records hold no name, please include your IP
+    address and roughly when you visited. Ask on
+    <a [href]="github">GitHub</a>. If you are unhappy with the answer, you can complain to the
+    <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.
+  </p>
+
+  <p class="updated">Last updated 29 November 2026.</p>
+</article>

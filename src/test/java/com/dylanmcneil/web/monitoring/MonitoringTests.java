@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static com.dylanmcneil.web.SpaCsrf.spaCsrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
@@ -263,6 +264,27 @@ class MonitoringTests {
 				.andExpect(jsonPath("$[?(@.visit == '" + id + "')].ip", hasItem(ip)));
 		mvc.perform(get("/api/admin/requests").param("ip", ip).with(ADMIN))
 				.andExpect(jsonPath("$[1].visit").value(id));
+	}
+
+	@Test
+	void followsNoOneWhoOptedOut() throws Exception {
+		String ip = "203.0.113.21";
+		String id = UUID.randomUUID().toString();
+		// Opted out on the privacy page: the visit they had is deleted
+		mvc.perform(get("/api/posts").with(from(ip)).with(visit(id))
+						.cookie(new Cookie(AccessLogFilter.OPT_OUT_COOKIE, "1")))
+				.andExpect(cookie().maxAge(AccessLogFilter.VISIT_COOKIE, 0));
+		mvc.perform(get("/api/posts").with(from(ip)).cookie(new Cookie(AccessLogFilter.OPT_OUT_COOKIE, "1")))
+				.andExpect(cookie().doesNotExist(AccessLogFilter.VISIT_COOKIE));
+		// Global Privacy Control
+		mvc.perform(get("/api/posts").with(from(ip)).header(AccessLogFilter.GPC_HEADER, "1"))
+				.andExpect(cookie().doesNotExist(AccessLogFilter.VISIT_COOKIE));
+
+		// Still counted, but not followed
+		mvc.perform(get("/api/admin/requests").param("ip", ip).with(ADMIN))
+				.andExpect(jsonPath("$.length()").value(3))
+				.andExpect(jsonPath("$[*].visit", everyItem(nullValue())));
+		mvc.perform(get("/api/admin/journeys/" + id).with(ADMIN)).andExpect(jsonPath("$.length()").value(0));
 	}
 
 	@Test
