@@ -1,0 +1,87 @@
+name: Uptime check
+
+# Checks the live site from outside every 15 minutes, so an outage is noticed before a visitor reports it. It polls
+# /actuator/health/uptime: the app is serving through Cloudflare and Render, and (when it is on) the market has traded
+# in the last minute. That group never touches the database, so the check does not wake the serverless database.
+#
+# A failure (after 3 tries, a minute apart, to ride out a restart) opens an issue, or comments on the open one, which
+# GitHub notifies you about. The next passing check closes it. GitHub may start scheduled runs a few minutes late.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  SITE_URL: ${{ vars.SITE_URL || 'https://dylanmcneil.com' }}
+  ISSUE_TITLE: 'Uptime check: the site is down'
+
+jobs:
+  check:
+    name: Check the live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    steps:
+      - name: Poll the health check
+        id: poll
+        run: |
+          url="$SITE_URL/actuator/health/uptime"
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o body.json -w '%{http_code}' --max-time 30 "$url" || echo 000)
+            body=$(cat body.json 2>/dev/null || true)
+            echo "Attempt $attempt: HTTP $code $body"
+            if [ "$code" = 200 ]; then
+              echo "up=true" >> "$GITHUB_OUTPUT"
+              echo "### Up: \`$url\` answered $code" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            [ "$attempt" -lt 3 ] && sleep 60
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "\`$url\` failed 3 times, a minute apart. Last answer: HTTP $code"
+            echo ""
+            echo '```'
+            echo "${body:-(no body)}"
+            echo '```'
+            echo ""
+            echo "503 with \`{\"status\":\"DOWN\"}\` means the app is up but the market has not traded for a minute (the"
+            echo "admin Metrics tab and Logs tab say why). 000, 502 or 504 means the app is not answering: check Render's"
+            echo "logs and events."
+            echo ""
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UP: ${{ steps.poll.outputs.up }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title --jq ".[] | select(.title == env.ISSUE_TITLE) | .number" | head -n1)
+
+          if [ "$UP" = true ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --repo "$GITHUB_REPOSITORY" \
+                --comment "Back up. $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              echo "Closed #$open"
+            fi
+          elif [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file report.md
+            echo "Commented on #$open"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$ISSUE_TITLE" --body-file report.md
+          fi
+
+      - name: Fail the run while the site is down
+        if: steps.poll.outputs.up != 'true'
+        run: exit 1
