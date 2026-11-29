@@ -1,5 +1,6 @@
-@if (build(); as b) {
-  <footer>
+<footer>
+  <a class="privacy" routerLink="/privacy">Privacy</a>
+  @if (build(); as b) {
     <span class="version">v{{ b.version }}</span>
     @if (commit(); as c) {
       <span class="commit" [title]="b.commit">{{ c }}</span>
@@ -7,5 +8,5 @@
     @if (b.time) {
       <span class="built">built {{ b.time | date: 'd MMM y, HH:mm' }}</span>
     }
-  </footer>
-}
+  }
+</footer>

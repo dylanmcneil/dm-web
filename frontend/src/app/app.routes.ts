@@ -32,6 +32,11 @@ export const routes: Routes = [
     title: `Changelog · ${SITE}`,
   },
   {
+    path: 'privacy',
+    loadComponent: () => import('./privacy/privacy').then((m) => m.Privacy),
+    title: `Privacy · ${SITE}`,
+  },
+  {
     path: 'performance',
     loadComponent: () => import('./performance/performance').then((m) => m.Performance),
     title: `Performance · ${SITE}`,

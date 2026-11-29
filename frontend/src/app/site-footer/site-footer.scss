@@ -5,7 +5,11 @@ footer {
   color: var(--subtle);
   font-size: 0.8rem;
 
-  span + span::before {
+  a {
+    color: inherit;
+  }
+
+  * + span::before {
     content: '·';
     margin: 0 0.4rem;
   }

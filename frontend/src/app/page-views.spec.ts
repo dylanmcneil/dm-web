@@ -4,6 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { PageViews } from './page-views';
+import { VisitPreference } from './visit-preference';
 
 @Component({ template: '' })
 class Page {}
@@ -11,8 +12,10 @@ class Page {}
 describe('PageViews', () => {
   let http: HttpTestingController;
   let router: Router;
+  let optedOut = false;
 
   beforeEach(() => {
+    optedOut = false;
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -23,6 +26,7 @@ describe('PageViews', () => {
           { path: 'old', redirectTo: 'guestbook' },
           { path: 'guestbook', component: Page },
         ]),
+        { provide: VisitPreference, useValue: { optedOut: () => optedOut } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -47,5 +51,16 @@ describe('PageViews', () => {
     const guestbook = http.expectOne('/api/views');
     expect(guestbook.request.body).toEqual({ path: '/guestbook' });
     guestbook.flush(null, { status: 403, statusText: 'Forbidden' });
+  });
+
+  it('sends nothing while the visitor has opted out', async () => {
+    await router.navigateByUrl('/');
+    optedOut = true;
+    await router.navigateByUrl('/blog');
+    http.expectNone('/api/views');
+
+    optedOut = false;
+    await router.navigateByUrl('/guestbook');
+    http.expectOne('/api/views').flush(null);
   });
 });
