@@ -112,6 +112,8 @@ Spring Boot Actuator with Micrometer and OpenTelemetry (`spring-boot-starter-ope
   OTLP_METRICS_ENABLED=true
   ```
 
+  To be alerted on trends rather than outages, add Grafana alert rules on the exported metrics, e.g. `site_market_last_trade_age_seconds > 60` for 5 minutes, and a 5xx rate from `http_server_requests_seconds_count{status=~"5.."}` above a few per minute. The **Uptime check** workflow (SDLC, below) covers the site being down without any of this.
+
   Resources are named `dylanmcneil-web` (`spring.application.name`) with `deployment.environment` from `DEPLOYMENT_ENVIRONMENT` (`production` on Render). Metrics export needs its own switch because without an endpoint it would push to `localhost:4318` and log a warning every minute.
 
 ## SDLC
@@ -137,6 +139,7 @@ Spring Boot Actuator with Micrometer and OpenTelemetry (`spring-boot-starter-ope
 5. **Deploy** calls the Render deploy hook with that exact image and waits until `https://dylanmcneil.com/actuator/info` reports the new version and health is `UP`.
 6. **Live site scan**: an OWASP ZAP baseline (passive, GET requests only) runs against the site after each deploy and every Monday (`zap-baseline.yml`). Its findings are warnings for now; the report is on the run summary.
 7. **Daily vulnerability scan** (`vuln-scan.yml`, 06:30 UTC and on demand): new vulnerabilities are published against code that has not changed, so Trivy re-scans `main`'s locked dependencies and the image the live site runs (the version `/actuator/info` reports) with the newest databases, for fixable vulnerabilities of any severity, as in CI. Findings fail the run and open an issue, or comment on the open one; the next clean run closes it.
+8. **Uptime check** (`uptime.yml`, every 15 minutes): polls `/actuator/health/uptime` from outside. That health group is the app's liveness plus, when the market is on, `market` (`MarketHealth`: DOWN once no trade has been applied for a minute). Neither touches the database. Three failures a minute apart open an issue (GitHub notifies you), later failures comment on it, and the next passing check closes it.
 
 ### Dependencies
 
