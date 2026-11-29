@@ -4,8 +4,9 @@ name: Live site scan
 # cookie flags, information leaks). It sends ordinary GET requests only and never attacks anything.
 # Runs after every deploy (called from ci-cd.yml), weekly, and on demand.
 #
-# Findings are warnings for now (-I): the report is on the run's summary page and attached as an artifact.
-# Once the site is clean, drop -I so any new warning fails the job.
+# Any finding fails the job, except those accepted in .zap/rules.tsv (each with its reason there). To accept a new
+# one, add its alert id with IGNORE and say why. The report is on the run's summary page and attached as an
+# artifact either way.
 on:
   workflow_call:
   workflow_dispatch:
@@ -30,10 +31,17 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL || 'https://dylanmcneil.com' }}
         run: |
           mkdir -p zap && chmod 777 zap # the ZAP container runs as its own user
+          cp .zap/rules.tsv zap/rules.tsv
+          status=0
           docker run --rm -v "$PWD/zap:/zap/wrk:rw" \
             "$(bash .github/scripts/tool-image.sh zap)" \
-            zap-baseline.py -t "$SITE_URL" -m 2 -I -r report.html -w report.md
+            zap-baseline.py -t "$SITE_URL" -m 2 -c rules.tsv -r report.html -w report.md || status=$?
           cat zap/report.md >> "$GITHUB_STEP_SUMMARY"
+          # 0: clean; 1: a FAIL rule matched; 2: a WARN finding; 3: ZAP itself failed
+          if [ "$status" -ne 0 ]; then
+            echo "::error::ZAP found issues not accepted in .zap/rules.tsv (exit $status); see the run summary"
+            exit "$status"
+          fi
 
       - name: Upload ZAP report
         if: always()

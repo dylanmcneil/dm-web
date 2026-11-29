@@ -24,6 +24,7 @@ import org.springframework.security.web.header.writers.CrossOriginResourcePolicy
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
 import java.util.function.Supplier;
 
@@ -37,11 +38,12 @@ import java.util.function.Supplier;
  *   <li>CSRF uses the SPA pattern: an {@code XSRF-TOKEN} cookie that Angular's HttpClient echoes back
  *       as the {@code X-XSRF-TOKEN} header on every mutating request. {@code csrf.spa()} writes the cookie
  *       on any response to a request that lacks one. Login and logout clear it, so the SPA re-reads
- *       {@code GET /api/auth/me} afterwards, which also picks up the new token.</li>
+ *       {@code GET /api/auth/me} afterwards, which also picks up the new token. The cookie is
+ *       {@code SameSite=Lax}; it cannot be {@code HttpOnly}, since the SPA has to read it.</li>
  *   <li>Repeated failed logins from one client are refused with 429 for a while
  *       (see {@link LoginAttemptLimiter}).</li>
  *   <li>Every response carries a Content-Security-Policy ({@link #CONTENT_SECURITY_POLICY}), Referrer-Policy,
- *       Permissions-Policy and Cross-Origin-Opener/Resource-Policy.</li>
+ *       Permissions-Policy and Cross-Origin-Opener/Embedder/Resource-Policy.</li>
  *   <li>Every request is given an id and recorded for the admin Visitors and Journeys tabs, and a visit cookie
  *       ties the requests of one browser session together (see {@link AccessLogFilter}).</li>
  * </ul>
@@ -68,6 +70,13 @@ public class SecurityConfig {
 			"frame-ancestors 'none'");
 
 	static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+
+	/** The SPA's XSRF-TOKEN cookie, as {@code csrf.spa()} makes it, plus {@code SameSite=Lax}. */
+	static CookieCsrfTokenRepository csrfTokenRepository() {
+		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+		repository.setCookieCustomizer(cookie -> cookie.sameSite("Lax"));
+		return repository;
+	}
 
 	@Bean
 	@Order(2)
@@ -96,13 +105,16 @@ public class SecurityConfig {
 						// Angular bundle, assets, client-side routes (/, /login, ...) and actuator
 						// (only health and info are exposed; see management.endpoints.web.exposure.include)
 						.anyRequest().permitAll())
-				.csrf(csrf -> csrf.spa())
+				.csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository()))
 				.headers(headers -> headers
 						.contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
 						.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
 						// No other site's window keeps a handle on ours, and no other site embeds our responses
 						.crossOriginOpenerPolicy(coop -> coop.policy(CrossOriginOpenerPolicy.SAME_ORIGIN))
-						.crossOriginResourcePolicy(corp -> corp.policy(CrossOriginResourcePolicy.SAME_SITE))
+						.crossOriginResourcePolicy(corp -> corp.policy(CrossOriginResourcePolicy.SAME_ORIGIN))
+						// Cross-origin isolation without breaking blog posts' images from other sites:
+						// "credentialless" loads them without cookies instead of requiring them to opt in (CORP)
+						.addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Embedder-Policy", "credentialless"))
 						.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", PERMISSIONS_POLICY)))
 				.formLogin(form -> form
 						// Setting loginPage stops Spring generating its own /login page, which is the SPA route

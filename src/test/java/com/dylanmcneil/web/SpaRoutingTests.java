@@ -120,7 +120,8 @@ class SpaRoutingTests {
 					.andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
 					.andExpect(header().string("Permissions-Policy", containsString("camera=()")))
 					.andExpect(header().string("Cross-Origin-Opener-Policy", "same-origin"))
-					.andExpect(header().string("Cross-Origin-Resource-Policy", "same-site"));
+					.andExpect(header().string("Cross-Origin-Embedder-Policy", "credentialless"))
+					.andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"));
 		}
 	}
 }
