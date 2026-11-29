@@ -362,6 +362,21 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test
 
+      # Performance budgets (e2e/lighthouserc.json): Lighthouse on desktop, 3 runs per page, judged on the median run.
+      # Fails on a category score or Core Web Vital below its floor, or JS/CSS/total transfer above its budget.
+      # /market and /performance are left out: their live streams keep the network busy, so a load never settles.
+      - name: Lighthouse budgets
+        working-directory: e2e
+        run: npx lhci autorun
+
+      - name: Upload Lighthouse reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-report
+          path: e2e/lighthouse-report
+          if-no-files-found: ignore
+
       - name: App logs
         if: failure()
         run: docker logs app
