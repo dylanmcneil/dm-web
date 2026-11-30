@@ -15,4 +15,4 @@ FROM ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc7
 # Not a scanner: the database the image's smoke tests run it against (CI, Docker job), and the pg_dump and
 # pg_restore the nightly backup uses (db-backup.yml). Keep the major version in step with the Render database:
 # pg_dump cannot dump a newer server.
-FROM postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71 AS postgres
+FROM postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f AS postgres
