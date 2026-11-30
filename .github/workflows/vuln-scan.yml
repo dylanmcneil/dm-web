@@ -71,7 +71,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Trivy exits 2 for findings, 1 for its own errors: an error fails the step rather than being reported as findings.
-      # .github/tools/Dockerfile is a list of pinned images, never built (as in CI).
+      # tools/Dockerfile is a list of pinned images, never built (as in CI).
       - name: Scan
         id: scan
         env:
@@ -83,7 +83,7 @@ jobs:
 
           docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
             fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
-            --skip-files .github/tools/Dockerfile . > fs.txt 2> fs.log
+            --skip-files tools/Dockerfile . > fs.txt 2> fs.log
           fs=$?
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
             -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \

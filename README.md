@@ -130,7 +130,7 @@ Spring Boot Actuator with Micrometer and OpenTelemetry (`spring-boot-starter-ope
    | **CI passed** | Aggregates the jobs above. It is the check to require on `main` once the repo has branch protection (GitHub Pro, or a public repo); until then nothing enforces it, so only merge on green |
    | PR title | Separate workflow (`pr-title.yml`): the title is a Conventional Commit |
 
-   Scanners run as containers pinned by digest, listed in `.github/tools/Dockerfile` (Dependabot updates them). GitHub Actions are pinned to commit SHAs. To accept a finding, add it to `.trivyignore` or `.gitleaksignore`, or put a `nosemgrep` comment on the line, always with the reason.
+   Scanners run as containers pinned by digest, listed in `tools/Dockerfile` (Dependabot updates them). GitHub Actions are pinned to commit SHAs. To accept a finding, add it to `.trivyignore` or `.gitleaksignore`, or put a `nosemgrep` comment on the line, always with the reason.
 
    Coverage tables appear on each run's summary page; HTML reports (coverage, tests, Checkstyle) are attached as run artifacts.
 3. **Squash-merge** to `main` once **CI passed** is green, so the PR title becomes the commit that `main` sees.
@@ -145,7 +145,7 @@ Spring Boot Actuator with Micrometer and OpenTelemetry (`spring-boot-starter-ope
 - **Auto-merge** (`dependabot-automerge.yml`): patch and minor updates, and Docker digest refreshes, are labelled `automerge` and squash-merged once CI/CD is green for the PR's latest commit. They then release and deploy like any other merge. Major updates wait for a person. Remove the label from a PR to stop it merging.
 - **Locked versions:** `frontend/package-lock.json` and `gradle.lockfile` pin every dependency, transitive ones included (Gradle runs in `STRICT` lock mode). After changing Gradle dependencies by hand, run `./gradlew resolveAndLockAll --write-locks -PskipFrontend`.
 - **Runtimes stay on LTS:** Node comes from `frontend/.nvmrc` (CI fails if the Dockerfile disagrees), Java is Eclipse Temurin 25 everywhere: CI, the image, and local builds (the Gradle toolchain asks for it and downloads it if missing). Dependabot ignores major Node and Temurin updates; move to the next LTS by hand. The **Runtime LTS check** workflow (`lts-check.yml`) opens an issue, listing the files to change, when a newer Java or Node LTS is out.
-- **Build tools are dependencies too:** Checkstyle and JaCoCo are declared in `build.gradle` (`checkstyle`, `jacocoAgent`, `jacocoAnt`) so Dependabot updates them, and the Gradle wrapper is updated by Dependabot's `gradle` ecosystem. The Postgres version the tests use comes from `.github/tools/Dockerfile`, the same pinned image as the smoke tests and backups.
+- **Build tools are dependencies too:** Checkstyle and JaCoCo are declared in `build.gradle` (`checkstyle`, `jacocoAgent`, `jacocoAnt`) so Dependabot updates them, and the Gradle wrapper is updated by Dependabot's `gradle` ecosystem. The Postgres version the tests use comes from `tools/Dockerfile`, the same pinned image as the smoke tests and backups.
 
 Run every gate locally with `./gradlew build`. Individually: `./gradlew check -PskipFrontend` (backend), and in `frontend/`: `npm run format` (auto-fix), `npm run lint`, `npm run test:ci`.
 

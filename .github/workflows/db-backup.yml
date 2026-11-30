@@ -33,7 +33,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # pg_dump must be at least the server's major version: the image is the one in .github/tools/Dockerfile,
+      # pg_dump must be at least the server's major version: the image is the one in tools/Dockerfile,
       # kept in step with the Render database
       - name: Dump the database
         env:

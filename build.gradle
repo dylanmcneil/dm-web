@@ -149,14 +149,14 @@ dependencies {
 // Postgres, and H2 accepts some queries that Postgres rejects (a null parameter in `:p is null`, for one), so CI
 // runs them on the real thing: ./gradlew check -PtestDb=postgres (needs Docker). Testcontainers' JDBC URL starts
 // one container on the first connection, every Spring test context shares it, and it is removed afterwards.
-// The Postgres image is the one pinned in .github/tools/Dockerfile (stage `postgres`), which the smoke tests and
+// The Postgres image is the one pinned in tools/Dockerfile (stage `postgres`), which the smoke tests and
 // backups also use and Dependabot keeps current, so there is one place to move it in step with the Render database.
 // Testcontainers' JDBC URL takes a tag but not a digest, so only the tag is read here.
 def testDb = findProperty('testDb') ?: 'h2'
 assert testDb in ['h2', 'postgres'] : "-PtestDb must be h2 or postgres, not ${testDb}"
-def postgresTag = providers.fileContents(layout.projectDirectory.file('.github/tools/Dockerfile')).asText.map { text ->
+def postgresTag = providers.fileContents(layout.projectDirectory.file('tools/Dockerfile')).asText.map { text ->
 	def from = text.readLines().find { it ==~ /(?i)FROM\s+postgres:\S+\s+AS\s+postgres\s*/ }
-	assert from : 'No `FROM postgres:<tag> AS postgres` stage in .github/tools/Dockerfile'
+	assert from : 'No `FROM postgres:<tag> AS postgres` stage in tools/Dockerfile'
 	(from =~ /postgres:([^@\s]+)/)[0][1]
 }
 
