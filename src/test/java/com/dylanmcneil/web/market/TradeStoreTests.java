@@ -115,12 +115,11 @@ class TradeStoreTests {
 	}
 
 	@Test
-	void prunesTradesOlderThanTheirKeep() {
+	void eachFlushPrunesTradesOlderThanTheirKeep() {
 		TradeStore store = store(new MarketBook(MarketBookTests.props(3, 2)));
 		store.save(trade("old", "NOVA", "185.00", 10, 2 * 24 * 3600));
 		store.save(trade("new", "NOVA", "185.00", 10, 60));
 		store.flush();
-		store.prune();
 		assertThat(jdbc.sql("select id from market_trade").query(String.class).list()).containsExactly("new");
 	}
 

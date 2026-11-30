@@ -4,7 +4,7 @@
 
 Live: https://dylanmcneil.com
 
-Spring Boot 4.2 (Java 25, Gradle) API + Angular 22 SPA, shipped as one Docker image to Render with PostgreSQL.
+Spring Boot 4.2 (Java 25, Gradle) API + Angular 22 SPA, shipped as one Docker image to Render, with PostgreSQL on Neon.
 
 ## Stack
 
@@ -12,12 +12,12 @@ Spring Boot 4.2 (Java 25, Gradle) API + Angular 22 SPA, shipped as one Docker im
 |-----------|------|
 | Backend   | Spring Boot 4.2, Spring MVC, Spring Security, Data JPA, Flyway, Actuator, Micrometer + OpenTelemetry |
 | Frontend  | Angular 22 (standalone, zoneless), Vitest |
-| Database  | PostgreSQL on Render (H2 in-memory locally; tests on H2 locally and on Postgres in CI) |
+| Database  | PostgreSQL on Neon's free serverless plan (H2 in-memory locally; tests on H2 locally and on Postgres in CI) |
 | Streaming | Apache Kafka (Spring for Apache Kafka) for the virtual market; Server-Sent Events to the browser |
 | Build     | Gradle wrapper. `./gradlew build` runs `npm ci`, the Angular tests and build, JUnit, then bundles the SPA into the jar |
 | CI/CD     | GitHub Actions (`.github/workflows/ci-cd.yml`): every merge to `main` is a semantic-versioned release |
 | Artifacts | Docker image `ghcr.io/dylanmcneil/dm-web:X.Y.Z` + jar on the GitHub Release `vX.Y.Z` |
-| Hosting   | Render web service running the GHCR image + Render Postgres, defined in `render.yaml` |
+| Hosting   | Render web service running the GHCR image, defined in `render.yaml`; the database is on Neon |
 
 ## Features
 
@@ -192,7 +192,7 @@ gh release download v1.4.0 --pattern '*.zip'
 
 It needs a broker, so it is **off unless `MARKET_ENABLED=true`**. With it off, `/api/market` is a 404 and the page says the market is closed.
 
-The broker can be a real one (`KAFKA_BOOTSTRAP_SERVERS`) or, with `MARKET_EMBEDDED_BROKER=true`, a single-node KRaft broker that the app runs in-process on localhost (`EmbeddedBrokerConfig`). Production uses the embedded one, because Render has no Kafka and its free plan cannot run a separate broker service. The embedded broker keeps its log in a temporary directory that does not outlive the app, so after a restart the market carries on from the trades `TradeStore` saved (up to the last 2 seconds of them if the app was killed rather than stopped).
+The broker can be a real one (`KAFKA_BOOTSTRAP_SERVERS`) or, with `MARKET_EMBEDDED_BROKER=true`, a single-node KRaft broker that the app runs in-process on localhost (`EmbeddedBrokerConfig`). Production uses the embedded one, because Render has no Kafka and its free plan cannot run a separate broker service. The embedded broker keeps its log in a temporary directory that does not outlive the app, so after a restart the market carries on from the trades `TradeStore` saved. It writes them in a batch every `market.store-interval` (an hour in production, so the database can sleep; 2 seconds otherwise) and on shutdown, so a deploy loses none and a crash up to an interval's worth.
 
 Run it locally:
 
@@ -206,7 +206,27 @@ Settings: `MARKET_EMBEDDED_BROKER` (default `false`), `KAFKA_BOOTSTRAP_SERVERS` 
 
 ## Production configuration
 
-`SPRING_PROFILES_ACTIVE=prod` plus `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`. These are wired automatically from the Render database by `render.yaml`.
+`SPRING_PROFILES_ACTIVE=prod` plus `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, set in the Render dashboard from the Neon database (see [Database](#database)).
+
+## Database
+
+Production runs on [Neon](https://neon.com)'s free plan: serverless Postgres that does not expire (Render's free Postgres is deleted after 30 days). The free plan has 100 compute hours a month (CU-hours; the smallest compute, 0.25 CU, uses a quarter of one an hour) and sleeps after 5 minutes with no activity, so the app is built to leave it idle when nobody visits:
+
+- Render's health check and the keep-alive ping call `/actuator/health/liveness`, which does not touch the database. `/actuator/health` still checks it, for the admin and the deploy.
+- The connection pool closes idle connections after a minute (`hikari.minimum-idle=0` in `application-prod.properties`).
+- The market writes its trades in a batch every hour and on shutdown (`market.store-interval`, `TradeStore`), not 4 times a second.
+
+The first request after the database has slept waits about half a second while it wakes.
+
+**Setting it up:**
+
+1. Create a Neon project in **AWS Europe Central 1 (Frankfurt)**, next to the Render service, on Postgres 18 (what the tests and backups use).
+2. From the project's **Connect** dialog, with connection pooling **off** (the direct endpoint: Flyway takes a session-level lock while migrating), copy the host, database, user and password into the Render service's `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. The URL adds `sslmode=require` (`DB_SSLMODE` overrides it).
+3. Update the backup's `DATABASE_URL` secret to Neon's connection string (below).
+
+**Moving the data from Render's database:** run the **Database backup** workflow once more against the old database, then restore its dump into Neon as under [Restoring](#database-backups), and only then switch `DB_*` and redeploy. Flyway sees the restored history and leaves the schema as it is. Delete the old Render database afterwards (dashboard, then the database, then Settings); removing it from `render.yaml` does not delete it.
+
+Watch the compute hours on the Neon console's usage page for the first month. If the database stays awake, something is querying it: the Visitors tab shows which requests.
 
 Admin login: set `ADMIN_PASSWORD` in the Render dashboard (Service, then Environment). `render.yaml` declares it with `sync: false`, so it is never committed. `ADMIN_USERNAME` is optional and defaults to `admin`. Plain text works, but a BCrypt hash is better:
 
@@ -223,7 +243,7 @@ The Render service is image-backed (`runtime: image`): Render pulls the private 
 
 ## Database backups
 
-Render's free Postgres has no backups and expires 30 days after it is created (`render.yaml`). The **Database backup** workflow (`db-backup.yml`) runs every night at 03:30 UTC, and on demand from the Actions tab. It:
+Neon's free plan keeps only a short window of history to restore from. The **Database backup** workflow (`db-backup.yml`) runs every night at 03:30 UTC, and on demand from the Actions tab. It:
 
 1. Dumps the production database with `pg_dump` (custom format). The data of `access_log` (visitors' IP addresses, kept for 30 days) and `market_trade` (rebuilt by the market) is left out; their tables are kept.
 2. Restores the dump into a scratch Postgres to prove it works, and writes the row counts to the run's summary.
@@ -231,15 +251,15 @@ Render's free Postgres has no backups and expires 30 days after it is created (`
 
 Set two repository secrets (Settings, then Secrets and variables, then Actions):
 
-- `DATABASE_URL`: the **External Database URL** from the Render dashboard (Database, then Connections).
+- `DATABASE_URL`: the connection string from the Neon console (Connect, pooling off), ending `?sslmode=require`.
 - `BACKUP_PASSPHRASE`: a long random passphrase, e.g. `openssl rand -base64 32`. Keep a copy outside GitHub (a password manager): the backups cannot be decrypted without it.
 
-**Restoring** (to a new Render database, for example after the free one expires): download the artifact from the run, then:
+**Restoring** (into the Neon database, or a new one): download the artifact from the run, then:
 
 ```sh
 gpg --decrypt dylanmcneil-<date>.dump.gpg > backup.dump        # asks for BACKUP_PASSPHRASE
 docker run --rm -i postgres:18-alpine pg_restore --no-owner --clean --if-exists \
-  --dbname='<External Database URL of the new database>' < backup.dump
+  --dbname='<Neon connection string>' < backup.dump
 ```
 
-Then point the service at the new database (`render.yaml`, `fromDatabase`) and redeploy. Flyway sees the restored history and leaves the schema as it is.
+If it is a new database, point the service's `DB_*` variables at it and redeploy. Flyway sees the restored history and leaves the schema as it is.

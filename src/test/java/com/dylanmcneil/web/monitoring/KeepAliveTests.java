@@ -24,8 +24,8 @@ class KeepAliveTests {
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.createContext("/", exchange -> {
 			requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
-			exchange.sendResponseHeaders(exchange.getRequestURI().getPath().equals("/actuator/health") ? 200 : 404,
-					-1);
+			boolean liveness = exchange.getRequestURI().getPath().equals("/actuator/health/liveness");
+			exchange.sendResponseHeaders(liveness ? 200 : 404, -1);
 			exchange.close();
 		});
 		server.start();
@@ -46,8 +46,8 @@ class KeepAliveTests {
 
 		keepAlive.ping();
 
-		assertThat(keepAlive.target().toString()).isEqualTo(baseUrl() + "/actuator/health");
-		assertThat(requests).containsExactly("GET /actuator/health");
+		assertThat(keepAlive.target().toString()).isEqualTo(baseUrl() + "/actuator/health/liveness");
+		assertThat(requests).containsExactly("GET /actuator/health/liveness");
 	}
 
 	@Test

@@ -1,11 +1,12 @@
 name: Database backup
 
 # Dumps the production Postgres database every night, checks that the dump restores, and keeps it, encrypted, as a
-# workflow artifact for 30 days. Render's free Postgres has no backups of its own and expires 30 days after it is
-# created, so this is what the posts and guestbook could be restored from. See README, "Database backups".
+# workflow artifact for 30 days. Neon's free plan only keeps a short window of history to restore from, so this is
+# what the posts and guestbook could be restored from after anything older. See README, "Database backups".
 #
 # Needs two repository secrets (Settings, then Secrets and variables, then Actions):
-# - DATABASE_URL: the database's External Database URL from the Render dashboard (postgresql://user:pass@host/db)
+# - DATABASE_URL: the database's connection string from the Neon console
+#   (postgresql://user:pass@host/db?sslmode=require)
 # - BACKUP_PASSPHRASE: a long random passphrase. The dump is encrypted with it (gpg, AES-256) before it is
 #   uploaded; keep a copy somewhere other than GitHub, since nothing can be restored without it.
 #
@@ -34,7 +35,7 @@ jobs:
           persist-credentials: false
 
       # pg_dump must be at least the server's major version: the image is the one in .github/tools/Dockerfile,
-      # kept in step with the Render database
+      # kept in step with the Neon database
       - name: Dump the database
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
