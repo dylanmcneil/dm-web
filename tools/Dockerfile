@@ -1,6 +1,6 @@
 # Images the workflows run (the scanners, and Postgres for the smoke tests), pinned by digest. This file is never built: each workflow looks up
 # the image for a stage with `.github/scripts/tool-image.sh <stage>`, and Dependabot (docker ecosystem,
-# directory /.github/tools) keeps the tags and digests current like any other dependency.
+# directory /tools) keeps the tags and digests current like any other dependency.
 #
 # Containers are used instead of the tools' own GitHub Actions so that no third-party action code runs
 # with the workflow token (see the trivy-action tag hijack of March 2026).

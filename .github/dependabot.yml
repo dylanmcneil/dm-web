@@ -41,6 +41,11 @@ updates:
         patterns: ['@angular/*', '@angular-devkit/*', 'angular-eslint', '@angular-eslint/*']
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # Angular pins TypeScript's major as a peer dependency (and typescript-eslint follows it), so a TypeScript
+      # major cannot install until Angular supports it; it moves by hand with Angular (and e2e's, below)
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: npm
     directory: /e2e
@@ -94,10 +99,10 @@ updates:
       actions:
         patterns: ['*']
 
-  # / is the app's Dockerfile, /.github/tools the pinned scanner images.
+  # / is the app's Dockerfile, /tools the pinned scanner images.
   # Images are pinned by digest, so a rebuilt base image (OS security fixes) also arrives as a PR.
   - package-ecosystem: docker
-    directories: [/, /.github/tools]
+    directories: [/, /tools]
     schedule:
       interval: daily
       time: '05:00'

@@ -1,7 +1,7 @@
 name: CI/CD
 
 # Actions are pinned to commit SHAs (Dependabot keeps them current); a moved tag cannot change what runs.
-# Scanners run as digest-pinned containers listed in .github/tools/Dockerfile.
+# Scanners run as digest-pinned containers listed in tools/Dockerfile.
 
 on:
   pull_request:
@@ -206,13 +206,13 @@ jobs:
           restore-keys: trivy-db-
 
       # Every severity, direct and transitive, fails the build once a fix exists; vulnerabilities with no fix yet
-      # cannot be acted on, so they are left out. .github/tools/Dockerfile is a list of pinned images, never built.
+      # cannot be acted on, so they are left out. tools/Dockerfile is a list of pinned images, never built.
       - name: Vulnerable dependencies, any severity (Trivy)
         run: |
           docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" \
             "$(bash .github/scripts/tool-image.sh trivy)" \
             fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed \
-            --exit-code 1 --skip-files .github/tools/Dockerfile .
+            --exit-code 1 --skip-files tools/Dockerfile .
 
       # Misconfiguration stays at HIGH/CRITICAL: the lower ones are style advice (e.g. no HEALTHCHECK; Render checks health)
       - name: Dockerfile misconfiguration (Trivy)
@@ -220,7 +220,7 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" \
             "$(bash .github/scripts/tool-image.sh trivy)" \
             fs --cache-dir /trivy-cache --scanners misconfig --severity HIGH,CRITICAL --exit-code 1 \
-            --skip-files .github/tools/Dockerfile .
+            --skip-files tools/Dockerfile .
 
       - name: Static analysis (Semgrep)
         run: |
