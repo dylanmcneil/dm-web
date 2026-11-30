@@ -345,7 +345,7 @@ jobs:
           docker network create smoke
           docker run -d --name db --network smoke             -e POSTGRES_DB=app -e POSTGRES_USER=app -e POSTGRES_PASSWORD=app             "$(bash .github/scripts/tool-image.sh postgres)"
           timeout 60 sh -c 'until docker exec db pg_isready -U app -d app; do sleep 1; done'
-          docker run -d --name app --network smoke -p 8080:8080 --memory=512m             -e SPRING_PROFILES_ACTIVE=prod -e DB_HOST=db -e DB_NAME=app -e DB_USER=app -e DB_PASSWORD=app             -e ADMIN_PASSWORD="$password" -e MARKET_ENABLED=true -e MARKET_EMBEDDED_BROKER=true             "$IMAGE:sha-$GITHUB_SHA"
+          docker run -d --name app --network smoke -p 8080:8080 --memory=512m             -e SPRING_PROFILES_ACTIVE=prod -e DB_HOST=db -e DB_NAME=app -e DB_USER=app -e DB_PASSWORD=app -e DB_SSLMODE=disable             -e ADMIN_PASSWORD="$password" -e MARKET_ENABLED=true -e MARKET_EMBEDDED_BROKER=true             "$IMAGE:sha-$GITHUB_SHA"
           timeout 180 sh -c 'until curl -sf http://localhost:8080/actuator/health > /dev/null; do sleep 2; done'             || { docker logs app; exit 1; }
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
