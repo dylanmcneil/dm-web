@@ -2,7 +2,7 @@
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :dependencies --write-locks
-at.yawk.lz4:lz4-java:1.14.1=productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
+at.yawk.lz4:lz4-java:1.15.0=productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 biz.aQute.bnd:biz.aQute.bnd.annotation:7.1.0=compileClasspath,testCompileClasspath
 ch.qos.logback:logback-classic:1.6.6=compileClasspath,productionRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 ch.qos.logback:logback-core:1.6.6=compileClasspath,productionRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
@@ -26,21 +26,20 @@ com.google.auto:auto-common:1.2.2=annotationProcessor,testAnnotationProcessor
 com.google.code.findbugs:jsr305:3.0.2=checkstyle
 com.google.errorprone:error_prone_annotation:2.53.0=annotationProcessor,testAnnotationProcessor
 com.google.errorprone:error_prone_annotations:2.38.0=compileClasspath,testCompileClasspath
-com.google.errorprone:error_prone_annotations:2.50.0=checkstyle
+com.google.errorprone:error_prone_annotations:2.52.0=checkstyle
 com.google.errorprone:error_prone_annotations:2.53.0=annotationProcessor,testAnnotationProcessor
 com.google.errorprone:error_prone_check_api:2.53.0=annotationProcessor,testAnnotationProcessor
 com.google.errorprone:error_prone_core:2.53.0=annotationProcessor,testAnnotationProcessor
 com.google.googlejavaformat:google-java-format:2.0.0=annotationProcessor,testAnnotationProcessor
 com.google.guava:failureaccess:1.0.3=annotationProcessor,checkstyle,testAnnotationProcessor
-com.google.guava:guava:33.7.2-jre=checkstyle
-com.google.guava:guava:33.8.0-jre=annotationProcessor,testAnnotationProcessor
+com.google.guava:guava:33.8.0-jre=annotationProcessor,checkstyle,testAnnotationProcessor
 com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava=annotationProcessor,checkstyle,testAnnotationProcessor
 com.google.j2objc:j2objc-annotations:3.1=annotationProcessor,checkstyle,testAnnotationProcessor
 com.google.protobuf:protobuf-java:4.36.2=annotationProcessor,testAnnotationProcessor
 com.google.re2j:re2j:1.8=productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 com.h2database:h2:2.5.252=compileClasspath,productionRuntimeClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 com.jayway.jsonpath:json-path:3.0.0=testCompileClasspath,testRuntimeClasspath
-com.puppycrawl.tools:checkstyle:14.4.0=checkstyle
+com.puppycrawl.tools:checkstyle:14.5.0=checkstyle
 com.sun.istack:istack-commons-runtime:4.1.2=productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 com.typesafe.scala-logging:scala-logging_2.13:3.9.6=productionRuntimeClasspath,runtimeClasspath,testRuntimeClasspath
 com.vaadin.external.google:android-json:0.0.20131108.vaadin1=testCompileClasspath,testRuntimeClasspath
