@@ -135,12 +135,12 @@ dependencies {
 	errorprone 'com.google.errorprone:error_prone_core:2.53.0'
 	// Checkstyle and JaCoCo are declared as dependencies rather than with the plugins' toolVersion, which
 	// Dependabot cannot see: declared here, they are updated (and locked) like any other dependency
-	checkstyle 'com.puppycrawl.tools:checkstyle:14.4.0'
+	checkstyle 'com.puppycrawl.tools:checkstyle:14.5.0'
 	jacocoAgent 'org.jacoco:org.jacoco.agent:0.8.16'
 	jacocoAnt 'org.jacoco:org.jacoco.ant:0.8.16'
 	constraints {
 		// Compression codecs kafka-clients brings in; raise past versions with known CVEs (Trivy gate)
-		implementation('at.yawk.lz4:lz4-java:1.14.1') { because 'CVE-2026-106451' }
+		implementation('at.yawk.lz4:lz4-java:1.15.0') { because 'CVE-2026-106451' }
 		implementation('org.xerial.snappy:snappy-java:1.1.10.12') { because 'CVE-2026-108106, CVE-2026-93451' }
 	}
 }
