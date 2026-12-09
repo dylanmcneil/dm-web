@@ -71,6 +71,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Trivy exits 2 for findings, 1 for its own errors: an error fails the step rather than being reported as findings.
+      # Steps run under `bash -e`, so each exit status is caught with `||`: a bare non-zero exit would end the step
+      # there, before the report is written and the issue opened.
       # tools/Dockerfile is a list of pinned images, never built (as in CI).
       - name: Scan
         id: scan
@@ -81,15 +83,15 @@ jobs:
           trivy=$(bash .github/scripts/tool-image.sh trivy)
           docker pull --quiet "$IMAGE:$TAG" || exit 1
 
+          fs=0
           docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
             fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
-            --skip-files tools/Dockerfile . > fs.txt 2> fs.log
-          fs=$?
+            --skip-files tools/Dockerfile . > fs.txt 2> fs.log || fs=$?
+          img=0
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
             -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
             image --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
-            "$IMAGE:$TAG" > image.txt 2> image.log
-          img=$?
+            "$IMAGE:$TAG" > image.txt 2> image.log || img=$?
 
           cat fs.log fs.txt image.log image.txt
           for s in "$fs" "$img"; do
