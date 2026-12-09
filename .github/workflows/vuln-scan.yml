@@ -2,7 +2,7 @@ name: Daily vulnerability scan
 
 # CI scans dependencies and the image when they change, but new vulnerabilities are published every day against
 # code that has not changed. This re-scans, with the newest Trivy databases:
-# - main's locked dependencies (gradle.lockfile, package-lock.json), and
+# - main's locked dependencies (gradle.lockfile, package-lock.json; dev and test dependencies included), and
 # - the image the live site runs (the version /actuator/info reports; the newest release if the site does not answer)
 # for fixable vulnerabilities of any severity, the same gate as CI.
 #
@@ -86,7 +86,7 @@ jobs:
           fs=0
           docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
             fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
-            --skip-files tools/Dockerfile . > fs.txt 2> fs.log || fs=$?
+            --include-dev-deps --skip-files tools/Dockerfile . > fs.txt 2> fs.log || fs=$?
           img=0
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
             -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
