@@ -132,7 +132,7 @@ jobs:
           [ "$got" = "$want" ] || { echo "::error file=Dockerfile::Dockerfile builds with Node $got but frontend/.nvmrc says $want"; exit 1; }
           echo "Node $want"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
           cache: npm
@@ -348,7 +348,7 @@ jobs:
           docker run -d --name app --network smoke -p 8080:8080 --memory=512m             -e SPRING_PROFILES_ACTIVE=prod -e DB_HOST=db -e DB_NAME=app -e DB_USER=app -e DB_PASSWORD=app             -e ADMIN_PASSWORD="$password" -e MARKET_ENABLED=true -e MARKET_EMBEDDED_BROKER=true             "$IMAGE:sha-$GITHUB_SHA"
           timeout 180 sh -c 'until curl -sf http://localhost:8080/actuator/health > /dev/null; do sleep 2; done'             || { docker logs app; exit 1; }
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
 
