@@ -13,8 +13,9 @@ on:
 permissions:
   contents: read
 
-# Runs on main never cancel each other: each one releases a version, and the next run must see
-# the tag the previous one created.
+# A run on main never cancels the one in progress: each one releases a version, and the next run must see
+# the tag the previous one created. GitHub keeps only one run waiting, though: a newer run cancels it, and
+# releases both merges itself.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
