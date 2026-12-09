@@ -104,6 +104,11 @@ public class TradeConsumer {
 		}
 	}
 
+	/** When a trade was last applied, in epoch millis; 0 until the first one. */
+	long lastAppliedMillis() {
+		return lastApplied.get();
+	}
+
 	private static double secondsSince(long epochMillis, Clock clock) {
 		return epochMillis == 0 ? Double.NaN : (clock.millis() - epochMillis) / 1000.0;
 	}
