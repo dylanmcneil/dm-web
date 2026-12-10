@@ -24,7 +24,7 @@ Spring Boot 4.2 (Java 25, Gradle) API + Angular 22 SPA, shipped as one Docker im
 | Page | What it does |
 |------|--------------|
 | `/` | Intro, latest blog posts and recent GitHub projects. The words live in `frontend/src/app/site-content.ts` |
-| `/blog`, `/blog/{slug}` | Markdown posts (rendered with `marked`; Angular sanitizes the HTML). The server sends each published post's page with its own title, description and Open Graph / Twitter tags (`BlogPageController`), so a shared link previews the post; a missing post is a 404 |
+| `/blog`, `/blog/{slug}` | Markdown posts (rendered with `marked`; Angular sanitizes the HTML). The server sends each published post's page with its own title, description and Open Graph / Twitter tags (`BlogPageController`), so a shared link previews the post; a missing post, or a draft to anyone but the admin, is a 404 |
 | `/market` | A virtual stock market of made-up companies, live. See [Virtual market](#virtual-market-kafka) |
 | `/guestbook` | Sign and read the guestbook, with "Load more" paging |
 | `/admin` | Admin only: stats and health, write/edit/delete posts with a live preview, search and bulk-delete guestbook messages |
