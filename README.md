@@ -135,7 +135,7 @@ Spring Boot Actuator with Micrometer and OpenTelemetry (`spring-boot-starter-ope
    Coverage tables appear on each run's summary page; HTML reports (coverage, tests, Checkstyle) are attached as run artifacts.
 3. **Squash-merge** to `main` once **CI passed** is green, so the PR title becomes the commit that `main` sees.
 4. **Release** re-runs CI on `main`, then tags the tested image `X.Y.Z` and `latest` (no rebuild), creates the git tag `vX.Y.Z` and a GitHub Release with generated notes, the app (zip) and the image SBOM attached. It also submits the resolved Gradle dependency graph to GitHub, so Dependabot alerts cover transitive and BOM-managed dependencies.
-5. **Deploy** calls the Render deploy hook with that exact image and waits until `https://dylanmcneil.com/actuator/info` reports the new version and health is `UP`.
+5. **Deploy** calls the Render deploy hook with that exact image and waits until `https://dylanmcneil.com/actuator/info` reports the new version and health is `UP`. It is skipped while production is held at a rolled-back release (an open `deploy-freeze` issue; see [Roll back](#versioning-and-releases)): the merge is still released, just not deployed.
 6. **Live site scan**: an OWASP ZAP baseline (passive, GET requests only) runs against the site after each deploy and every Monday (`zap-baseline.yml`). Any finding fails the run, except those accepted in `.zap/rules.tsv`, each with its reason (the CSP's `img-src https:` and `style-src 'unsafe-inline'`, the deliberately readable `XSRF-TOKEN` cookie, and informational notices). The report is on the run summary.
 7. **Daily vulnerability scan** (`vuln-scan.yml`, 06:30 UTC and on demand): new vulnerabilities are published against code that has not changed, so Trivy re-scans `main`'s locked dependencies and the image the live site runs (the version `/actuator/info` reports) with the newest databases, for fixable vulnerabilities of any severity, as in CI. Findings fail the run and open an issue, or comment on the open one; the next clean run closes it.
 
@@ -179,7 +179,14 @@ docker pull ghcr.io/dylanmcneil/dm-web:1.4.0     # needs: docker login ghcr.io (
 gh release download v1.4.0 --pattern '*.zip'
 ```
 
-**Roll back or redeploy an older release:** Actions, then **Deploy a release**, then Run workflow with e.g. `1.4.0`. It deploys the image that release published, so nothing is rebuilt, and waits until the site reports that version. To make a rollback permanent, revert the bad change on `main` (`fix: revert ...`), which releases a new patch.
+**Roll back or redeploy an older release:** Actions, then **Deploy a release**, then Run workflow with e.g. `1.4.0`. It deploys the image that release published, so nothing is rebuilt, and waits until the site reports that version.
+
+Deploying an older release than the newest also opens an issue labelled `deploy-freeze` ("Deploys paused: production is held at v1.4.0"). While it is open, CI/CD still releases every merge to `main` but does not deploy it, so the next merge, often a Dependabot update that merges itself, cannot put the bad release back. To resume:
+
+- fix `main` (for example `fix: revert ...`, which releases a new patch), then run **Deploy a release** with the newest release: it deploys it and closes the issue; or
+- close the issue by hand. Nothing deploys then until the next merge to `main`.
+
+If the rollback run itself fails, times out or is cancelled, the issue says the rollback may not be live and deploys stay paused. To pause deploys for any other reason, open an issue with the `deploy-freeze` label yourself: the workflows never edit or close an issue they did not open, so it holds until you close it. The logic is in `.github/scripts/deploy-freeze.sh`.
 
 ## Virtual market (Kafka)
 
