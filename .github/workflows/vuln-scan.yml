@@ -73,6 +73,8 @@ jobs:
       # Trivy exits 2 for findings, 1 for its own errors: an error fails the step rather than being reported as findings.
       # Steps run under `bash -e`, so each exit status is caught with `||`: a bare non-zero exit would end the step
       # there, before the report is written and the issue opened.
+      # --table-mode detailed leaves out Trivy's summary table, a row for every lockfile and every jar in the image
+      # (clean ones too), which otherwise filled the issue's space before the findings themselves.
       # tools/Dockerfile is a list of pinned images, never built (as in CI).
       - name: Scan
         id: scan
@@ -86,25 +88,34 @@ jobs:
           fs=0
           docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
             fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
-            --include-dev-deps --skip-files tools/Dockerfile . > fs.txt 2> fs.log || fs=$?
+            --table-mode detailed --include-dev-deps --skip-files tools/Dockerfile . > fs.txt 2> fs.log || fs=$?
           img=0
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
             -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
             image --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 2 \
-            "$IMAGE:$TAG" > image.txt 2> image.log || img=$?
+            --table-mode detailed "$IMAGE:$TAG" > image.txt 2> image.log || img=$?
 
           cat fs.log fs.txt image.log image.txt
           for s in "$fs" "$img"; do
             [ "$s" -eq 0 ] || [ "$s" -eq 2 ] || { echo "::error::Trivy failed (exit $s); see the log above"; exit 1; }
           done
 
-          # status, results file, what was scanned. Issue bodies are capped at 65536 characters.
+          # status, results file, what was scanned. Issue bodies are capped at 65536 characters, so each section keeps
+          # to 25000 bytes, cut at the end of a line: a cut mid-line would split a table row (and maybe a multi-byte
+          # character) and leave the closing fence on that row, turning the rest of the issue into code.
           section() {
             if [ "$1" -eq 2 ]; then
               echo "### Found in $3"
               echo '```'
-              head -c 25000 "$2"
-              echo '```'
+              if [ "$(wc -c < "$2")" -gt 25000 ]; then
+                head -c 25000 "$2" | head -n -1
+                echo '```'
+                echo "(Cut short here; the run's log has all of it.)"
+              else
+                cat "$2"
+                [ -z "$(tail -c 1 "$2")" ] || echo # end on a new line, so the fence stands alone
+                echo '```'
+              fi
             else
               echo "### Clean: $3"
             fi
