@@ -543,11 +543,49 @@ jobs:
             echo "- Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  deploy:
-    name: Deploy to Render
+  # A rollback ("Deploy a release" with an older version) opens a deploy-freeze issue. While it is open, merges are
+  # still released but not deployed, so the next one (often a Dependabot update) cannot put the rolled-back release
+  # back. See .github/scripts/deploy-freeze.sh. This job has no environment and joins no concurrency group, so a held
+  # run records no deployment and never queues where it could cancel a waiting rollback.
+  deploy-freeze:
+    name: Deploy freeze check
     needs: [version, release]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      held-by: ${{ steps.check.outputs.held-by }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Is production held at an older release?
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          issue=$(bash .github/scripts/deploy-freeze.sh check)
+          echo "held-by=$issue" >> "$GITHUB_OUTPUT"
+          if [ -n "$issue" ]; then
+            echo "::warning::Released v$VERSION but did not deploy it: deploys are paused while #$issue is open. To resume, run Deploy a release with the newest release (it closes a rollback's freeze issue), or close #$issue so that the next merge deploys."
+            echo "### Not deployed: production is held by #$issue" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No deploy freeze"
+          fi
+
+  deploy:
+    name: Deploy to Render
+    needs: [version, release, deploy-freeze]
+    if: needs.deploy-freeze.outputs.held-by == ''
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
     # Shared with the manual rollback workflow so two deploys never overlap
     concurrency:
       group: production-deploy
@@ -559,6 +597,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Again, now that no other deploy is running: a rollback may have finished while this job waited for it. This job
+      # has already recorded a deployment to the production environment, so it fails rather than look deployed, and
+      # the live-site scan (dast) does not run.
+      - name: Deploy freeze check, after waiting for other deploys
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          issue=$(bash .github/scripts/deploy-freeze.sh check)
+          if [ -n "$issue" ]; then
+            echo "::error::Did not deploy v$VERSION: deploys are paused while #$issue is open (opened while this run waited, for example by a rollback). To resume, run Deploy a release with the newest release, or close #$issue."
+            echo "### Not deployed: production is held by #$issue" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
       - name: Deploy v${{ needs.version.outputs.version }} and wait until it is live
         env:
