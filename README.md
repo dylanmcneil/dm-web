@@ -151,7 +151,7 @@ Spring Boot Actuator with Micrometer and OpenTelemetry (`spring-boot-starter-ope
 
 Run every gate locally with `./gradlew build`. Individually: `./gradlew check -PskipFrontend` (backend), and in `frontend/`: `npm run format` (auto-fix), `npm run lint`, `npm run test:ci`.
 
-The backend tests use in-memory H2 by default. CI runs them on Postgres, the database production uses, because H2 accepts some queries that Postgres rejects. To do the same locally (needs Docker): `./gradlew check -PskipFrontend -PtestDb=postgres`. Testcontainers starts a `postgres:18-alpine` container for the run and removes it afterwards.
+The backend tests use in-memory H2 by default. CI runs them on Postgres, the database production uses, because H2 accepts some queries that Postgres rejects. To do the same locally (needs Docker): `./gradlew check -PskipFrontend -PtestDb=postgres`. Testcontainers starts a container from the `postgres` stage's tag in `tools/Dockerfile` (the tag only: its JDBC URL takes no digest) for the run and removes it afterwards.
 Reports: `build/reports/jacoco/test/html`, `build/reports/checkstyle`, `frontend/coverage`.
 
 Database changes go in `src/main/resources/db/migration/V<n>__description.sql` (Flyway). Hibernate only validates the schema; it never alters it.
@@ -228,7 +228,7 @@ The Render service is image-backed (`runtime: image`): Render pulls the private 
 Render's free Postgres has no backups and expires 30 days after it is created (`render.yaml`). The **Database backup** workflow (`db-backup.yml`) runs every night at 03:30 UTC, and on demand from the Actions tab. It:
 
 1. Dumps the production database with `pg_dump` (custom format). The data of `access_log` (visitors' IP addresses, kept for 30 days) and `market_trade` (rebuilt by the market) is left out; their tables are kept.
-2. Restores the dump into a scratch Postgres to prove it works, and writes the row counts to the run's summary.
+2. Restores the dump into a scratch Postgres to prove it works, and writes the row counts to the run's summary. Both steps use the Postgres image pinned in `tools/Dockerfile` (stage `postgres`), so the test restore proves the dump loads into that major version.
 3. Encrypts it with `gpg` (AES-256) and keeps it as a workflow artifact for 30 days.
 
 Set two repository secrets (Settings, then Secrets and variables, then Actions):
@@ -236,11 +236,15 @@ Set two repository secrets (Settings, then Secrets and variables, then Actions):
 - `DATABASE_URL`: the **External Database URL** from the Render dashboard (Database, then Connections).
 - `BACKUP_PASSPHRASE`: a long random passphrase, e.g. `openssl rand -base64 32`. Keep a copy outside GitHub (a password manager): the backups cannot be decrypted without it.
 
-**Restoring** (to a new Render database, for example after the free one expires): download the artifact from the run, then:
+**Restoring** (to a new Render database, for example after the free one expires):
+
+1. Create the new database on the same Postgres major version as the `postgres` stage of `tools/Dockerfile` on `main`, or a newer one. Pick the version in the Render dashboard, or set `postgresMajorVersion` on the database in `render.yaml`, which sets none today, so Render would choose. `pg_dump`'s output is not guaranteed to load into an older server, and the nightly test restore only proves that it loads into that version.
+2. Download the artifact from the backup's run into the root of an up-to-date clone of this repo (`git pull` on `main`, so the image below is at least the one that made the backup). In a POSIX shell there (Git Bash or WSL on Windows: PowerShell's redirection corrupts the binary dump), run:
 
 ```sh
-gpg --decrypt dylanmcneil-<date>.dump.gpg > backup.dump        # asks for BACKUP_PASSPHRASE
-docker run --rm -i postgres:18-alpine pg_restore --no-owner --clean --if-exists \
+gpg --output backup.dump --decrypt dylanmcneil-<date>.dump.gpg   # asks for BACKUP_PASSPHRASE
+# pg_restore from the image that made the backup, or a newer one: an older pg_restore can refuse a newer pg_dump's file
+docker run --rm -i "$(bash .github/scripts/tool-image.sh postgres)" pg_restore --no-owner --clean --if-exists \
   --dbname='<External Database URL of the new database>' < backup.dump
 ```
 
