@@ -16,6 +16,7 @@ const PUBLIC_PAGES = [
   "/guestbook",
   "/changelog",
   "/performance",
+  "/privacy",
   "/login",
   "/no-such-page",
 ];

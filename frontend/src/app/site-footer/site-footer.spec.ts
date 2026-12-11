@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { SiteFooter } from './site-footer';
 
 describe('SiteFooter', () => {
@@ -9,7 +10,7 @@ describe('SiteFooter', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [SiteFooter],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
   });
@@ -47,15 +48,21 @@ describe('SiteFooter', () => {
     expect(el.querySelector('.built')).toBeNull();
   });
 
-  it('renders nothing when there is no build info', async () => {
-    const el = await render((req) => req.flush({}));
-    expect(el.querySelector('footer')).toBeNull();
+  it('always links the privacy notice', async () => {
+    const el = await render((req) => req.flush({ build: { version: '1.4.0' } }));
+    expect(el.querySelector('a.privacy')?.getAttribute('href')).toBe('/privacy');
   });
 
-  it('renders nothing when the request fails', async () => {
+  it('shows only the privacy link when there is no build info', async () => {
+    const el = await render((req) => req.flush({}));
+    expect(el.querySelector('footer')?.textContent?.trim()).toBe('Privacy');
+  });
+
+  it('shows only the privacy link when the request fails', async () => {
     const el = await render((req) =>
       req.flush(null, { status: 503, statusText: 'Service Unavailable' }),
     );
-    expect(el.querySelector('footer')).toBeNull();
+    expect(el.querySelector('.version')).toBeNull();
+    expect(el.querySelector('a.privacy')).not.toBeNull();
   });
 });
