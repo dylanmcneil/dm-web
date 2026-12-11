@@ -1,10 +1,10 @@
 name: Daily vulnerability scan
 
-# CI scans dependencies and the image when they change, but new vulnerabilities are published every day against
-# code that has not changed. This re-scans, with the newest Trivy databases:
+# CI fails a change only on the vulnerabilities it adds, but new ones are published every day against code that has
+# not changed. This re-scans, with the newest Trivy databases:
 # - main's locked dependencies (gradle.lockfile, package-lock.json; dev and test dependencies included), and
 # - the image the live site runs (the version /actuator/info reports; the newest release if the site does not answer)
-# for fixable vulnerabilities of any severity, the same gate as CI.
+# for fixable vulnerabilities of any severity, as CI does, but every finding counts, wherever it came from.
 #
 # Findings fail the run and open an issue (or comment on the one already open). A clean run closes it.
 # Dependabot security updates usually fix them on their own; the issue says what to look at if not.

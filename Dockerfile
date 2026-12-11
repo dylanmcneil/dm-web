@@ -31,10 +31,11 @@ RUN ./gradlew --no-daemon -PskipFrontend -PappVersion="$APP_VERSION" -PappCommit
 # ---- 3. Runtime ------------------------------------------------------------
 FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa
 WORKDIR /app
-# Ubuntu publishes security fixes before the Temurin image is rebuilt with them, and CI fails on any fixable
-# vulnerability, so the OS packages are upgraded here. CI passes the date as OS_PACKAGES_DATE, so the build cache
-# reuses this layer for a day at most. pebble (a service manager from the base image, a Go binary no package owns)
-# is never used by the app, so it is removed rather than left waiting for a rebuilt base image.
+# Ubuntu publishes security fixes before the Temurin image is rebuilt with them, so the OS packages are upgraded
+# here, and each release ships with them (the daily scan reports any the live image lacks). CI passes the date as
+# OS_PACKAGES_DATE, so the build cache reuses this layer for a day at most. pebble (a service manager from the base
+# image, a Go binary no package owns) is never used by the app, so it is removed rather than left waiting for a
+# rebuilt base image.
 ARG OS_PACKAGES_DATE=local
 RUN echo "OS packages as of $OS_PACKAGES_DATE" \
     && apt-get update \

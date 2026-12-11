@@ -206,17 +206,43 @@ jobs:
           key: trivy-db-${{ github.run_id }}
           restore-keys: trivy-db-
 
-      # Every severity, direct and transitive, fails the build once a fix exists; vulnerabilities with no fix yet
-      # cannot be acted on, so they are left out. Dev and test dependencies (the build and test toolchain, which runs
-      # here and on developers' machines) are included, as Trivy skips them unless told not to; like any other finding,
-      # one there blocks every PR until it is fixed or accepted in .trivyignore.
-      # tools/Dockerfile is a list of pinned images, never built.
-      - name: Vulnerable dependencies, any severity (Trivy)
+      # Vulnerabilities of every severity, direct and transitive, that have a fix; ones with no fix yet cannot be acted
+      # on, so they are left out. Dev and test dependencies (the build and test toolchain, which runs here and on
+      # developers' machines) are included, as Trivy skips them unless told not to.
+      # A run fails only on the vulnerabilities it adds (see .github/scripts/vuln-diff.sh): a PR compared with main, a
+      # run on main with the last release (one run can cover several merges), any other branch with where it left main.
+      # Advisories are published against code nobody touched; failing on those would block every PR, Dependabot's fix
+      # included, until someone stepped in. They are listed as a warning, and the daily scan opens an issue for them.
+      # Accept a finding in .trivyignore, with the reason. tools/Dockerfile is a list of pinned images, never built.
+      - name: Vulnerable dependencies added, any severity (Trivy)
         run: |
-          docker run --rm -v "$PWD:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" \
-            "$(bash .github/scripts/tool-image.sh trivy)" \
-            fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed \
-            --include-dev-deps --exit-code 1 --skip-files tools/Dockerfile .
+          set -euo pipefail
+          trivy=$(bash .github/scripts/tool-image.sh trivy)
+          scan() { # $1: directory, $2: JSON report
+            docker run --rm -v "$1:/src" -w /src -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
+              fs --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed \
+              --include-dev-deps --skip-files tools/Dockerfile --format json . > "$2"
+          }
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            before=HEAD^1 # the main the PR merges into
+            name=main
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            before=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2> /dev/null) || before=
+            name="the last release ($before)"
+          else
+            before=$(git merge-base origin/main HEAD)
+            name="main (${before::7})"
+          fi
+          if [ -n "$before" ]; then
+            git worktree add --detach --quiet "$RUNNER_TEMP/before" "$before"
+            scan "$RUNNER_TEMP/before" "$RUNNER_TEMP/before.json"
+          else
+            echo "::warning::No release tag to compare with, so every finding fails this run"
+            echo '{}' > "$RUNNER_TEMP/before.json"
+            name="nothing (no release yet)"
+          fi
+          scan "$PWD" "$RUNNER_TEMP/after.json"
+          bash .github/scripts/vuln-diff.sh Target "$name" "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json"
 
       # Misconfiguration stays at HIGH/CRITICAL: the lower ones are style advice (e.g. no HEALTHCHECK; Render checks health)
       - name: Dockerfile misconfiguration (Trivy)
@@ -301,14 +327,31 @@ jobs:
           key: trivy-db-${{ steps.today.outputs.date }}
           restore-keys: trivy-db-
 
-      # OS packages from the base image and every jar inside the Spring Boot fat jar
+      # OS packages from the base image and every jar inside the Spring Boot fat jar, libraries bundled inside other
+      # jars included. As in the Security job, a run fails only on the vulnerabilities it adds: this image is compared
+      # with the last release's (latest), as main keeps no image for every commit. So an OS fix Ubuntu publishes after
+      # today's cached upgrade layer (see the Dockerfile), or an advisory against a jar nobody changed, is a warning
+      # here; the daily scan opens an issue if the live image has it. Until main releases, PRs see what main added too.
       - name: Scan the image (Trivy)
         run: |
-          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
-            -v "$RUNNER_TEMP/trivy:/trivy-cache" \
-            "$(bash .github/scripts/tool-image.sh trivy)" \
-            image --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
-            "$IMAGE:sha-$GITHUB_SHA"
+          set -euo pipefail
+          trivy=$(bash .github/scripts/tool-image.sh trivy)
+          scan() { # $1: image, $2: JSON report
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/src" -w /src \
+              -v "$RUNNER_TEMP/trivy:/trivy-cache" "$trivy" \
+              image --cache-dir /trivy-cache --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --ignore-unfixed \
+              --format json "$1" > "$2"
+          }
+          if docker pull --quiet "$IMAGE:latest"; then
+            scan "$IMAGE:latest" "$RUNNER_TEMP/before.json"
+            name="the last release's image"
+          else
+            echo "::warning::Could not pull $IMAGE:latest, so every finding fails this run"
+            echo '{}' > "$RUNNER_TEMP/before.json"
+            name="nothing (no release image)"
+          fi
+          scan "$IMAGE:sha-$GITHUB_SHA" "$RUNNER_TEMP/after.json"
+          bash .github/scripts/vuln-diff.sh Type "$name" "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json"
 
       - name: SBOM (CycloneDX)
         run: |
