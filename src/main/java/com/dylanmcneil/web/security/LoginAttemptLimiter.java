@@ -17,6 +17,8 @@ import java.time.Duration;
  * {@link #MAX_TOTAL_FAILURES} in a window, every login is refused until it ends. That bounds guessing from many
  * addresses (or spoofed ones) at the cost of letting a determined attacker keep the admin out for a while.
  * <p>
+ * The counts are kept in the database ({@link JdbcLimiterStore}), so restarting the app does not reset them.
+ * <p>
  * Every attempt is counted in the {@code site.logins} metric, tagged {@code outcome} success, failure or throttled.
  */
 @Component
@@ -37,17 +39,17 @@ public class LoginAttemptLimiter {
 	private final Counter throttled;
 
 	@Autowired
-	public LoginAttemptLimiter(MeterRegistry meters) {
-		this(Clock.systemUTC(), meters);
+	public LoginAttemptLimiter(MeterRegistry meters, LimiterStore store) {
+		this(Clock.systemUTC(), meters, store);
 	}
 
 	LoginAttemptLimiter(Clock clock) {
-		this(clock, new SimpleMeterRegistry());
+		this(clock, new SimpleMeterRegistry(), LimiterStore.inMemory());
 	}
 
-	LoginAttemptLimiter(Clock clock, MeterRegistry meters) {
-		this.failures = new FixedWindowLimiter(MAX_FAILURES, WINDOW, clock);
-		this.allFailures = new FixedWindowLimiter(MAX_TOTAL_FAILURES, WINDOW, clock);
+	LoginAttemptLimiter(Clock clock, MeterRegistry meters, LimiterStore store) {
+		this.failures = new FixedWindowLimiter("login", MAX_FAILURES, WINDOW, clock, store);
+		this.allFailures = new FixedWindowLimiter("login-all", MAX_TOTAL_FAILURES, WINDOW, clock, store);
 		this.succeeded = counter(meters, "success");
 		this.failed = counter(meters, "failure");
 		this.throttled = counter(meters, "throttled");

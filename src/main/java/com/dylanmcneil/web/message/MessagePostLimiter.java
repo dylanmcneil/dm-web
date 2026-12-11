@@ -1,6 +1,8 @@
 package com.dylanmcneil.web.message;
 
 import com.dylanmcneil.web.security.FixedWindowLimiter;
+import com.dylanmcneil.web.security.LimiterStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -10,7 +12,7 @@ import java.time.Duration;
  * Stops the guestbook being flooded: at most {@link #MAX_POSTS} posts per {@link #WINDOW} from one client, and
  * {@link #MAX_TOTAL_POSTS} from everyone together. The total bounds a flood spread over many addresses (or spoofed
  * ones, if a request reaches the app without passing the edge proxy), at the cost of briefly closing the guestbook
- * to everyone during one.
+ * to everyone during one. The counts are kept in the database, so restarting the app does not reset them.
  */
 @Component
 public class MessagePostLimiter {
@@ -25,13 +27,18 @@ public class MessagePostLimiter {
 	private final FixedWindowLimiter posts;
 	private final FixedWindowLimiter allPosts;
 
-	public MessagePostLimiter() {
-		this(Clock.systemUTC());
+	@Autowired
+	public MessagePostLimiter(LimiterStore store) {
+		this(Clock.systemUTC(), store);
 	}
 
 	MessagePostLimiter(Clock clock) {
-		this.posts = new FixedWindowLimiter(MAX_POSTS, WINDOW, clock);
-		this.allPosts = new FixedWindowLimiter(MAX_TOTAL_POSTS, WINDOW, clock);
+		this(clock, LimiterStore.inMemory());
+	}
+
+	MessagePostLimiter(Clock clock, LimiterStore store) {
+		this.posts = new FixedWindowLimiter("guestbook", MAX_POSTS, WINDOW, clock, store);
+		this.allPosts = new FixedWindowLimiter("guestbook-all", MAX_TOTAL_POSTS, WINDOW, clock, store);
 	}
 
 	/** How long the client must still wait, or {@link Duration#ZERO} if it may post now. */
