@@ -10,7 +10,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---- 2. Build Spring Boot jar (frontend bundled into /static) --------------
-FROM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS backend
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS backend
 WORKDIR /app
 COPY gradlew settings.gradle build.gradle gradle.lockfile ./
 COPY gradle ./gradle
@@ -29,7 +29,7 @@ RUN ./gradlew --no-daemon -PskipFrontend -PappVersion="$APP_VERSION" -PappCommit
     && java -Djarmode=tools -jar build/app.jar extract --destination build/app
 
 # ---- 3. Runtime ------------------------------------------------------------
-FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
 WORKDIR /app
 # Ubuntu publishes security fixes before the Temurin image is rebuilt with them, so the OS packages are upgraded
 # here, and each release ships with them (the daily scan reports any the live image lacks). CI passes the date as
