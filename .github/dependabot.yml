@@ -8,6 +8,9 @@
 #
 # cooldown: a new release is only proposed once it has been out for a week, which keeps us clear of
 # the window in which hijacked or broken releases are usually caught and pulled.
+# Spring Boot is exempt: it sets the versions of libraries build.gradle does not list (Tomcat, Spring Security,
+# Jackson). Dependabot cannot open security updates for those, so their fixes arrive as ordinary Spring Boot updates.
+# The cost: a new Spring Boot patch or minor release can be live within a day, with CI the only check on it.
 version: 2
 updates:
   - package-ecosystem: gradle
@@ -18,10 +21,16 @@ updates:
       timezone: Europe/London
     cooldown:
       default-days: 7
+      exclude: ['org.springframework.boot']
     commit-message:
       prefix: build
       include: scope
     groups:
+      # A PR of its own, so another library's failing update cannot hold it up (the first matching group wins).
+      # If both Gradle PRs merge in one sweep, CI first tests them together on main, which must pass to release.
+      spring-boot:
+        patterns: ['org.springframework.boot']
+        update-types: [minor, patch]
       gradle-minor-patch:
         update-types: [minor, patch]
 
