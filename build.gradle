@@ -132,7 +132,7 @@ dependencies {
 	// -PtestDb=postgres runs the tests on a throwaway Postgres container (see the test task)
 	testImplementation 'org.testcontainers:testcontainers-postgresql'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-	errorprone 'com.google.errorprone:error_prone_core:2.53.0'
+	errorprone 'com.google.errorprone:error_prone_core:2.54.0'
 	// Checkstyle and JaCoCo are declared as dependencies rather than with the plugins' toolVersion, which
 	// Dependabot cannot see: declared here, they are updated (and locked) like any other dependency
 	checkstyle 'com.puppycrawl.tools:checkstyle:14.5.0'
