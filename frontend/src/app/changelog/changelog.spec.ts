@@ -9,8 +9,15 @@ const releases: Release[] = [
     version: '1.2.0',
     publishedAt: '2026-11-26T00:46:44Z',
     changes: [
-      { text: 'Home page and blog', pr: 10 },
-      { text: 'Guestbook spam protection', pr: 11 },
+      { text: 'Home page and blog', pr: 10, updates: [] },
+      {
+        text: 'Update 2 frontend packages',
+        pr: 11,
+        updates: [
+          { name: 'marked', from: '18.4.1', to: '18.4.2' },
+          { name: 'eslint', from: '10.16.0', to: '10.17.0' },
+        ],
+      },
     ],
   },
   { version: '1.0.0', publishedAt: '2026-11-25T23:40:39Z', changes: [] },
@@ -46,8 +53,15 @@ describe('Changelog', () => {
     expect(items[0].id).toBe('v1.2.0');
     expect(items[0].querySelector('h3')?.textContent).toContain('v1.2.0');
     expect(items[0].querySelector('time')?.getAttribute('datetime')).toBe(releases[0].publishedAt);
-    const changes = Array.from(items[0].querySelectorAll('ul li')).map((li) => li.textContent);
-    expect(changes).toEqual(['Home page and blog', 'Guestbook spam protection']);
+    const changes = items[0].querySelectorAll('ul:not(.updates) > li');
+    expect(changes.length).toBe(2);
+    expect(changes[0].textContent.trim()).toBe('Home page and blog');
+    expect(changes[0].querySelector('.updates')).toBeNull();
+    expect(changes[1].textContent).toContain('Update 2 frontend packages');
+    const updates = Array.from(changes[1].querySelectorAll('.updates li')).map(
+      (li) => li.textContent,
+    );
+    expect(updates).toEqual(['marked 18.4.1 → 18.4.2', 'eslint 10.16.0 → 10.17.0']);
     expect(items[1].querySelector('ul')).toBeNull();
   });
 

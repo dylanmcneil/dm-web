@@ -17,7 +17,16 @@
           @if (r.changes.length) {
             <ul>
               @for (c of r.changes; track c.pr) {
-                <li>{{ c.text }}</li>
+                <li>
+                  {{ c.text }}
+                  @if (c.updates.length) {
+                    <ul class="updates">
+                      @for (u of c.updates; track $index) {
+                        <li>{{ u.name }} {{ u.from }} → {{ u.to }}</li>
+                      }
+                    </ul>
+                  }
+                </li>
               }
             </ul>
           }
