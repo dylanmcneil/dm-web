@@ -71,18 +71,27 @@ class BlogPageControllerTests {
 	}
 
 	@Test
-	void draftGetsThePageUnchanged() throws Exception {
+	void draftIsAnswered404LikeAMissingPostSoItsSlugCannotBeFoundByGuessing() throws Exception {
 		posts.save(new Post("og-draft", "Secret draft", "Not yet", "Body", false));
 
-		assertThat(page("/blog/og-draft", 200)).contains("Site description").doesNotContain("Secret draft");
+		String draft = page("/blog/og-draft", 404);
+
+		assertThat(draft).contains("spa-test-index").contains("Site description").doesNotContain("Secret draft")
+				.isEqualTo(page("/blog/og-no-such-post", 404));
 	}
 
 	@Test
 	@WithMockUser(roles = "ADMIN")
-	void draftStaysUnchangedForTheAdminToo() throws Exception {
+	void draftIsTheUnchangedAppForTheAdminToPreview() throws Exception {
 		posts.save(new Post("og-draft-admin", "Admin draft", null, "Body", false));
 
-		assertThat(page("/blog/og-draft-admin", 200)).doesNotContain("Admin draft");
+		assertThat(page("/blog/og-draft-admin", 200)).contains("spa-test-index").doesNotContain("Admin draft");
+	}
+
+	@Test
+	@WithMockUser(roles = "ADMIN")
+	void missingPostIs404ForTheAdminToo() throws Exception {
+		assertThat(page("/blog/og-no-such-post-admin", 404)).contains("spa-test-index");
 	}
 
 	@Test
