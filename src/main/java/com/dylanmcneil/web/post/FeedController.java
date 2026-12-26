@@ -25,7 +25,7 @@ public class FeedController {
 
 	/** Pages that are always there. Posts are added from the database. */
 	private static final List<String> PAGES = List.of("/", "/blog", "/guestbook", "/market", "/changelog",
-			"/performance");
+			"/performance", "/privacy");
 
 	/** Long enough to spare the database, short enough that a new post shows up soon. */
 	private static final CacheControl CACHE = CacheControl.maxAge(Duration.ofHours(1)).cachePublic();

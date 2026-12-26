@@ -45,6 +45,10 @@ import java.util.regex.Pattern;
  * a CDN may cache. Page changes inside the SPA never reach the server, so the app reports each one to
  * {@link PageViewController}, which stores the page in {@link #PAGE_VIEW_ATTRIBUTE}; the request is then recorded
  * as {@code VIEW <page>} instead of {@code POST /api/views}.
+ * <p>
+ * A visitor who opts out on the privacy page (the {@link #OPT_OUT_COOKIE} cookie), or whose browser sends Global
+ * Privacy Control ({@code Sec-GPC: 1}), gets no visit: their requests are still recorded, as before visits existed,
+ * but with no visit id (only the IP address could match them up), and any visit cookie they had is deleted.
  */
 public class AccessLogFilter extends OncePerRequestFilter {
 
@@ -52,8 +56,16 @@ public class AccessLogFilter extends OncePerRequestFilter {
 	public static final String REQUEST_ID_MDC = "requestId";
 	static final String COUNTRY_HEADER = "CF-IPCountry";
 	public static final String VISIT_COOKIE = "visit";
+	/** Set by the privacy page (so not HttpOnly) when the visitor asks not to be followed. */
+	public static final String OPT_OUT_COOKIE = "no-visit";
+	static final String GPC_HEADER = "Sec-GPC";
 	/** A visit ends after this long without a request. */
 	static final Duration VISIT_IDLE = Duration.ofMinutes(30);
+	/**
+	 * How long an opt-out lasts after the latest request. The server renews it, because Safari keeps a cookie set by a
+	 * script for only 7 days.
+	 */
+	static final Duration OPT_OUT_AGE = Duration.ofDays(365);
 	/** The page a page-view request reports (a String path), set by {@link PageViewController}. */
 	static final String PAGE_VIEW_ATTRIBUTE = AccessLogFilter.class.getName() + ".pageView";
 	static final String PAGE_VIEW_METHOD = "VIEW";
@@ -132,25 +144,47 @@ public class AccessLogFilter extends OncePerRequestFilter {
 
 	/**
 	 * The visit id from the request's cookie, or a new one. Either way the cookie is (re)sent, so the visit lasts
-	 * until {@link #VISIT_IDLE} after its latest request.
+	 * until {@link #VISIT_IDLE} after its latest request. Null, and any visit cookie deleted, if the visitor opted
+	 * out.
 	 */
-	private static String visit(HttpServletRequest request, HttpServletResponse response) {
+	private static @Nullable String visit(HttpServletRequest request, HttpServletResponse response) {
 		String id = null;
+		boolean hadCookie = false;
+		boolean refused = false;
+		boolean gpc = "1".equals(request.getHeader(GPC_HEADER));
 		Cookie[] cookies = request.getCookies();
 		if (cookies != null) {
 			for (Cookie cookie : cookies) {
-				if (cookie.getName().equals(VISIT_COOKIE) && VISIT_ID.matcher(cookie.getValue()).matches()) {
-					id = cookie.getValue();
+				if (cookie.getName().equals(VISIT_COOKIE)) {
+					hadCookie = true;
+					if (VISIT_ID.matcher(cookie.getValue()).matches()) {
+						id = cookie.getValue();
+					}
+				} else if (cookie.getName().equals(OPT_OUT_COOKIE)) {
+					refused = true;
 				}
 			}
+		}
+		if (refused) {
+			response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(OPT_OUT_COOKIE, "1").path("/")
+					.maxAge(OPT_OUT_AGE).secure(request.isSecure()).sameSite("Lax").build().toString());
+		}
+		if (refused || gpc) {
+			if (hadCookie) {
+				response.addHeader(HttpHeaders.SET_COOKIE, visitCookie(request, "", Duration.ZERO));
+			}
+			return null;
 		}
 		if (id == null) {
 			id = UUID.randomUUID().toString();
 		}
-		response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(VISIT_COOKIE, id)
-				.path("/").maxAge(VISIT_IDLE).httpOnly(true).secure(request.isSecure()).sameSite("Lax")
-				.build().toString());
+		response.addHeader(HttpHeaders.SET_COOKIE, visitCookie(request, id, VISIT_IDLE));
 		return id;
+	}
+
+	private static String visitCookie(HttpServletRequest request, String value, Duration maxAge) {
+		return ResponseCookie.from(VISIT_COOKIE, value).path("/").maxAge(maxAge).httpOnly(true)
+				.secure(request.isSecure()).sameSite("Lax").build().toString();
 	}
 
 	private Request describe(HttpServletRequest request, @Nullable String visit) {
