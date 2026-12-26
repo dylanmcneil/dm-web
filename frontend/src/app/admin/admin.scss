@@ -89,6 +89,28 @@ table {
   }
 }
 
+.scroll {
+  overflow-x: auto;
+}
+
+.logins {
+  font-size: 0.8rem;
+
+  td {
+    white-space: nowrap;
+  }
+
+  .agent {
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.more {
+  margin-top: 0.75rem;
+}
+
 .row-actions {
   text-align: right;
   white-space: nowrap;

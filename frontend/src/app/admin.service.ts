@@ -147,6 +147,16 @@ export interface AccessRequest {
   visit: string | null;
 }
 
+/** One successful admin login. */
+export interface AdminLogin {
+  id: number;
+  at: string;
+  username: string;
+  ip: string;
+  country: string | null;
+  userAgent: string | null;
+}
+
 /** One visit: a browser session, until 30 minutes after its last request. */
 export interface Journey {
   visit: string;
@@ -179,6 +189,12 @@ export class AdminService {
 
   health(): Observable<Health> {
     return this.http.get<Health>('/actuator/health');
+  }
+
+  /** Up to 20 admin logins, newest first; `before` is the last id already shown. */
+  logins(before?: number): Observable<AdminLogin[]> {
+    const params: Record<string, number> = before === undefined ? {} : { before };
+    return this.http.get<AdminLogin[]>('/api/admin/logins', { params });
   }
 
   metrics(): Observable<Metrics> {
