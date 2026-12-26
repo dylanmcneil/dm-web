@@ -17,11 +17,14 @@ echo "Deploying $image_ref"
 
 # Image-backed Render services take the image to deploy as imgURL (URL-encoded)
 encoded=$(jq -rn --arg v "$image_ref" '$v | @uri')
-curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${encoded}" -o /dev/null
+curl -fsS --max-time 30 -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${encoded}" -o /dev/null
 
-for _ in $(seq 1 60); do
-  live=$(curl -fsS "$SITE_URL/actuator/info" 2>/dev/null | jq -r '.build.version // empty' 2>/dev/null || true)
-  if [ "$live" = "$version" ] && curl -fsS "$SITE_URL/actuator/health" 2>/dev/null | grep -q '"UP"'; then
+# Bounded by elapsed time, not attempts: each attempt's requests can take up to 30 s on their own
+deadline=$((SECONDS + 600))
+live=''
+while [ "$SECONDS" -lt "$deadline" ]; do
+  live=$(curl -fsS --max-time 15 "$SITE_URL/actuator/info" 2>/dev/null | jq -r '.build.version // empty' 2>/dev/null || true)
+  if [ "$live" = "$version" ] && curl -fsS --max-time 15 "$SITE_URL/actuator/health" 2>/dev/null | grep -q '"UP"'; then
     echo "Live and healthy at $SITE_URL: v$version"
     exit 0
   fi

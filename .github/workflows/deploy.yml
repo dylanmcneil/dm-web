@@ -2,6 +2,10 @@ name: Deploy a release
 
 # Redeploys any earlier release, e.g. to roll back: Actions, then "Deploy a release", then Run workflow,
 # then enter a version such as 1.2.0. It deploys the exact image that release published; nothing is rebuilt.
+#
+# Deploying an older release than the newest one opens a deploy-freeze issue, which stops CI/CD deploying later
+# merges over the rollback (Dependabot's, for one) until the issue is closed. Deploying the newest release closes
+# it. See .github/scripts/deploy-freeze.sh.
 on:
   workflow_dispatch:
     inputs:
@@ -14,23 +18,38 @@ permissions:
   contents: read
   packages: read
 
+# One run at a time, so that a rollback and a redeploy of the newest release never interleave (one lifting the other's
+# freeze). A run dispatched while another is going waits; if a third arrives, GitHub cancels the waiting one before it
+# starts, so the latest request wins.
+concurrency:
+  group: deploy-a-release
+  cancel-in-progress: false
+
 env:
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
-  deploy:
-    name: Deploy v${{ inputs.version }} to Render
+  # Holds production before this run waits for other deploys. In the production-deploy group GitHub keeps only one
+  # waiting job and cancels it when another arrives, even with cancel-in-progress off. With the freeze already open,
+  # a CI/CD run that checks for it afterwards queues no deploy, so it cannot cancel this one. A CI/CD run that checked
+  # in the seconds before the hold still can; the report job then says on the issue that the rollback may not be live.
+  hold:
+    name: Check v${{ inputs.version }}, and hold production at it if it is older than the newest
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: production-deploy
-      cancel-in-progress: false
-    environment:
-      name: production
-      url: https://dylanmcneil.com
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+      issues: write # the deploy-freeze issue
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      started: ${{ steps.freeze.outputs.started }}
+      newest: ${{ steps.freeze.outputs.newest }}
+      hold-failed: ${{ steps.freeze.outputs.hold-failed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the vX.Y.Z tags
           persist-credentials: false
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -40,6 +59,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Check the release image exists
+        id: check
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -49,10 +69,100 @@ jobs:
           fi
           docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null \
             || { echo "::error::No image $IMAGE:$VERSION"; exit 1; }
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # The newest release comes from the vX.Y.Z tags (the release job tags each one), not from an API call. With no
+      # tag to compare with, the deploy is treated as a rollback, which holds deploys rather than resuming them.
+      # A rollback is urgent, so a failure to hold does not stop it: the deploy goes ahead and then fails the run.
+      - name: Hold production at this release if it is older than the newest
+        id: freeze
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          # Freeze issues opened from now on belong to another run, so the lift at the end leaves them open
+          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          newest=$(git tag --list 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+          echo "Newest release: v${newest:-none}"
+          if [ -z "$newest" ]; then
+            echo "::warning::No vX.Y.Z tag found, so v$VERSION is treated as a rollback"
+          fi
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$VERSION" "$newest" | sort -V | tail -n1)" = "$VERSION" ]; then
+            echo "newest=true" >> "$GITHUB_OUTPUT"
+          elif ! bash .github/scripts/deploy-freeze.sh hold "$VERSION"; then
+            echo "hold-failed=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Could not open the deploy-freeze issue, so the next merge to main may deploy over v$VERSION. Deploying v$VERSION anyway."
+          fi
+
+  deploy:
+    name: Deploy v${{ needs.hold.outputs.version }} to Render
+    needs: [hold]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # the deploy-freeze issue
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://dylanmcneil.com
+    env:
+      VERSION: ${{ needs.hold.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Deploy and wait until it is live
+        id: deploy
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           SITE_URL: ${{ vars.SITE_URL || 'https://dylanmcneil.com' }}
         run: bash .github/scripts/render-deploy.sh "$VERSION"
+
+      - name: Resume deploys (the newest release is live)
+        if: needs.hold.outputs.newest == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STARTED: ${{ needs.hold.outputs.started }}
+        run: bash .github/scripts/deploy-freeze.sh lift "$VERSION" "$STARTED"
+
+      - name: Production may not be held
+        if: needs.hold.outputs.hold-failed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          issue=$(bash .github/scripts/deploy-freeze.sh check || true)
+          if [ -n "$issue" ]; then
+            echo "::error::v$VERSION is live, but opening or updating the freeze went partly wrong. Check that #$issue is open and says production is held at v$VERSION."
+          else
+            echo "::error::v$VERSION is live, but no deploy-freeze issue holds it there. Open an issue with the deploy-freeze label by hand, or the next merge to main deploys over it."
+          fi
+          exit 1
+
+  # A rollback whose deploy did not succeed (it failed, timed out, or was cancelled, even while waiting for other
+  # deploys, when the deploy job never starts) must not leave its issue saying that production is held at it. The
+  # freeze stays: production is mid-incident, so nothing should deploy by itself.
+  report:
+    name: Say on the freeze issue if the rollback may not be live
+    needs: [hold, deploy]
+    if: >-
+      always() && needs.hold.result == 'success' && needs.hold.outputs.newest != 'true' &&
+      needs.hold.outputs.hold-failed != 'true' && needs.deploy.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write # the deploy-freeze issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Say so on the freeze issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.hold.outputs.version }}
+        run: bash .github/scripts/deploy-freeze.sh failed "$VERSION"

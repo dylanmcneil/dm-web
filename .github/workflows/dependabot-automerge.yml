@@ -8,7 +8,8 @@ name: Dependabot auto-merge
 #      (and lose it again if a rebase turns them into something bigger).
 #   2. merge: when CI/CD completes successfully for a Dependabot PR, squash-merge every labelled Dependabot PR
 #      whose current commit has passed CI/CD (not only the one that finished). A merge made with GITHUB_TOKEN does
-#      not trigger `push` workflows, so this then starts CI/CD on main itself, which releases and deploys as usual.
+#      not trigger `push` workflows, so this then starts CI/CD on main itself, which releases and deploys as usual
+#      (it releases but does not deploy while a deploy-freeze issue is open; see .github/scripts/deploy-freeze.sh).
 # Neither job checks out or runs code from the PR.
 on:
   pull_request:
