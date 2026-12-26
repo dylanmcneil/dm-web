@@ -2,13 +2,17 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormField, FormRoot, form } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
-import { AdminService, Health, Stats } from '../admin.service';
+import { AdminLogin, AdminService, Health, Stats } from '../admin.service';
 import { Message } from '../message.service';
 import { Post, PostService } from '../post.service';
 import { AdminTabs } from './admin-tabs';
+import { CountryNamePipe } from './country-name';
+
+/** Logins the server lists at a time. */
+export const LOGINS_PAGE = 20;
 
 @Component({
-  imports: [AdminTabs, DatePipe, FormField, FormRoot, RouterLink],
+  imports: [AdminTabs, CountryNamePipe, DatePipe, FormField, FormRoot, RouterLink],
   selector: 'app-dashboard',
   styleUrl: './admin.scss',
   templateUrl: './dashboard.html',
@@ -20,6 +24,11 @@ export class Dashboard implements OnInit {
   protected readonly stats = signal<Stats | null>(null);
   protected readonly health = signal<Health | null>(null);
   protected readonly posts = signal<Post[]>([]);
+  /** Null until loaded, so that "none recorded" is only said when it is true. */
+  protected readonly logins = signal<AdminLogin[] | null>(null);
+  protected readonly loginsFailed = signal(false);
+  protected readonly loginsBusy = signal(false);
+  protected readonly moreLogins = signal(false);
   protected readonly messages = signal<Message[]>([]);
   protected readonly selected = signal<ReadonlySet<number>>(new Set());
   protected readonly error = signal<string | null>(null);
@@ -52,6 +61,7 @@ export class Dashboard implements OnInit {
       next: (p) => this.posts.set(p),
       error: () => this.error.set('Could not load posts.'),
     });
+    this.loadLogins();
     this.search();
   }
 
@@ -59,6 +69,23 @@ export class Dashboard implements OnInit {
     this.admin.stats().subscribe({
       next: (s) => this.stats.set(s),
       error: () => this.error.set('Could not load stats.'),
+    });
+  }
+
+  /** Loads the latest logins, or the next page after those shown. */
+  protected loadLogins(): void {
+    this.loginsBusy.set(true);
+    this.admin.logins(this.logins()?.at(-1)?.id).subscribe({
+      next: (page) => {
+        this.logins.update((shown) => [...(shown ?? []), ...page]);
+        this.moreLogins.set(page.length === LOGINS_PAGE);
+        this.loginsFailed.set(false);
+        this.loginsBusy.set(false);
+      },
+      error: () => {
+        this.loginsFailed.set(true);
+        this.loginsBusy.set(false);
+      },
     });
   }
 
