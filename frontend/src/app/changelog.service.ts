@@ -8,7 +8,14 @@ export interface Release {
   version: string;
   publishedAt: string;
   /** The PRs merged into the release, by title. */
-  changes: { text: string; pr: number }[];
+  changes: Change[];
+}
+
+export interface Change {
+  text: string;
+  pr: number;
+  /** What a grouped dependency PR updated, if known; empty for any other. */
+  updates: { name: string; from: string; to: string }[];
 }
 
 @Injectable({ providedIn: 'root' })
