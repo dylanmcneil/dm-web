@@ -130,3 +130,48 @@
     }
   </ul>
 </section>
+
+<section>
+  <h3>Admin logins</h3>
+  <div class="scroll">
+    <table class="logins">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>User</th>
+          <th>IP</th>
+          <th>Country</th>
+          <th>Browser</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (l of logins(); track l.id) {
+          <tr>
+            <td>
+              <time [attr.datetime]="l.at">{{ l.at | date: 'd MMM y, HH:mm' }}</time>
+            </td>
+            <td>{{ l.username }}</td>
+            <td>{{ l.ip }}</td>
+            <td>{{ l.country ? (l.country | countryName) : '–' }}</td>
+            <td class="agent" [title]="l.userAgent ?? ''">{{ l.userAgent ?? '' }}</td>
+          </tr>
+        } @empty {
+          @if (!loginsFailed()) {
+            <tr>
+              <td colspan="5" class="muted">{{ logins() ? 'None recorded yet.' : 'Loading…' }}</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (loginsFailed()) {
+    <p class="error" role="alert">Could not load logins.</p>
+  }
+  @if (moreLogins()) {
+    <button type="button" class="more" (click)="loadLogins()" [disabled]="loginsBusy()">
+      Load more
+    </button>
+  }
+  <p class="hint">Successful logins, newest first.</p>
+</section>

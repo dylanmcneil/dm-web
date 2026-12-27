@@ -186,11 +186,11 @@ public class AccessLogFilter extends OncePerRequestFilter {
 		return clip(auth.getName(), 80);
 	}
 
-	private static String clip(String value, int max) {
+	static String clip(String value, int max) {
 		return value.length() > max ? value.substring(0, max) : value;
 	}
 
-	private static @Nullable String clipOrNull(@Nullable String value, int max) {
+	static @Nullable String clipOrNull(@Nullable String value, int max) {
 		return value == null || value.isBlank() ? null : clip(value, max);
 	}
 }

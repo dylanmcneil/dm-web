@@ -2,6 +2,7 @@ package com.dylanmcneil.web.security;
 
 import com.dylanmcneil.web.monitoring.AccessLogFilter;
 import com.dylanmcneil.web.monitoring.AccessRecorder;
+import com.dylanmcneil.web.monitoring.LoginAudit;
 import com.dylanmcneil.web.monitoring.PageViewController;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
@@ -42,6 +43,7 @@ import java.util.function.Supplier;
  *       {@code SameSite=Lax}; it cannot be {@code HttpOnly}, since the SPA has to read it.</li>
  *   <li>Repeated failed logins from one client are refused with 429 for a while
  *       (see {@link LoginAttemptLimiter}).</li>
+ *   <li>Every successful login is saved for the admin Overview (see {@link LoginAudit}).</li>
  *   <li>Every response carries a Content-Security-Policy ({@link #CONTENT_SECURITY_POLICY}), Referrer-Policy,
  *       Permissions-Policy and Cross-Origin-Opener/Embedder/Resource-Policy.</li>
  *   <li>Every request is given an id and recorded for the admin Visitors and Journeys tabs, and a visit cookie
@@ -81,7 +83,7 @@ public class SecurityConfig {
 	@Bean
 	@Order(2)
 	SecurityFilterChain appSecurity(HttpSecurity http, LoginAttemptLimiter limiter, ClientIp clientIp,
-			AccessRecorder recorder, ObjectProvider<Tracer> tracer)
+			AccessRecorder recorder, LoginAudit audit, ObjectProvider<Tracer> tracer)
 			throws Exception {
 		Tracer currentTracer = tracer.getIfAvailable(() -> Tracer.NOOP);
 		Supplier<@Nullable String> traceId = () -> {
@@ -120,8 +122,10 @@ public class SecurityConfig {
 						// Setting loginPage stops Spring generating its own /login page, which is the SPA route
 						.loginPage("/login")
 						.loginProcessingUrl("/api/auth/login")
-						.successHandler((request, response, _) -> {
-							limiter.recordSuccess(clientIp.of(request));
+						.successHandler((request, response, authentication) -> {
+							String client = clientIp.of(request);
+							limiter.recordSuccess(client);
+							audit.record(authentication.getName(), client, request);
 							response.setStatus(HttpStatus.NO_CONTENT.value());
 						})
 						.failureHandler((request, response, _) -> {

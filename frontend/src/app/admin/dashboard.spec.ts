@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
+import { AdminLogin } from '../admin.service';
 import { Message } from '../message.service';
 import { Post } from '../post.service';
-import { Dashboard } from './dashboard';
+import { Dashboard, LOGINS_PAGE } from './dashboard';
 
 const stats = { messages: 12, messagesLastWeek: 3, postsPublished: 2, postsDraft: 1 };
 const msg = (id: number, author = 'Guest'): Message => ({
@@ -24,6 +25,15 @@ const post: Post = {
   updatedAt: '2026-11-24T12:00:00Z',
 };
 
+const login: AdminLogin = {
+  id: 4,
+  at: '2026-12-26T09:00:00Z',
+  username: 'admin',
+  ip: '203.0.113.7',
+  country: 'GB',
+  userAgent: 'Firefox',
+};
+
 describe('Dashboard', () => {
   let http: HttpTestingController;
 
@@ -40,7 +50,11 @@ describe('Dashboard', () => {
     vi.restoreAllMocks();
   });
 
-  async function render(messages: Message[] = [msg(1), msg(2, 'Spammer')], healthOk = true) {
+  async function render(
+    messages: Message[] = [msg(1), msg(2, 'Spammer')],
+    healthOk = true,
+    logins = [login],
+  ) {
     const fixture = TestBed.createComponent(Dashboard);
     fixture.detectChanges();
     http.expectOne('/api/admin/stats').flush(stats);
@@ -50,6 +64,7 @@ describe('Dashboard', () => {
       http.expectOne('/actuator/health').flush(null, { status: 503, statusText: 'Down' });
     }
     http.expectOne('/api/admin/posts').flush([post]);
+    http.expectOne('/api/admin/logins').flush(logins);
     http.expectOne((r) => r.url === '/api/admin/messages').flush(messages);
     await fixture.whenStable();
     return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -65,6 +80,42 @@ describe('Dashboard', () => {
     expect(el.querySelector('tbody td a')?.getAttribute('href')).toBe('/admin/posts/9');
     expect(el.querySelector('.badge')?.textContent).toContain('Draft');
     expect(el.querySelectorAll('.message-list li').length).toBe(2);
+  });
+
+  it('lists the latest admin logins', async () => {
+    const { el } = await render([], true, [login, { ...login, id: 3, country: null }]);
+    const rows = el.querySelectorAll('.logins tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('203.0.113.7');
+    expect(rows[0].textContent).toContain('United Kingdom');
+    expect(rows[0].textContent).toContain('Firefox');
+    expect(rows[1].textContent).toContain('–');
+  });
+
+  it('loads older logins', async () => {
+    const page = Array.from({ length: LOGINS_PAGE }, (_, i) => ({ ...login, id: 50 - i }));
+    const { fixture, el } = await render([], true, page);
+    const rows = () => el.querySelectorAll('.logins tbody tr').length;
+    const loginsCall = () => http.expectOne((r) => r.url === '/api/admin/logins');
+    el.querySelector<HTMLButtonElement>('.more')!.click();
+    loginsCall().flush(null, { status: 500, statusText: 'x' });
+    await fixture.whenStable();
+    expect(rows()).toBe(LOGINS_PAGE);
+    expect(el.querySelector('.error')?.textContent).toContain('Could not load logins');
+
+    el.querySelector<HTMLButtonElement>('.more')!.click();
+    const req = loginsCall();
+    expect(req.request.params.get('before')).toBe('31');
+    req.flush([{ ...login, id: 1 }]);
+    await fixture.whenStable();
+    expect(rows()).toBe(LOGINS_PAGE + 1);
+    expect(el.querySelector('.error')).toBeNull();
+    expect(el.querySelector('.more')).toBeNull();
+  });
+
+  it('says when no login has been recorded', async () => {
+    const { el } = await render([], true, []);
+    expect(el.querySelector('.logins')?.textContent).toContain('None recorded yet');
   });
 
   it('shows DOWN when health fails', async () => {
@@ -169,7 +220,7 @@ describe('Dashboard', () => {
     http.expectOne('/api/admin/posts/9').flush(null, { status: 500, statusText: 'x' });
     await fixture.whenStable();
     expect(el.querySelector('.error')?.textContent).toContain('Could not delete the post');
-    expect(el.querySelectorAll('tbody tr').length).toBe(1);
+    expect(el.querySelectorAll('tbody .row-actions').length).toBe(1);
   });
 
   it('reports load failures', async () => {
@@ -179,8 +230,11 @@ describe('Dashboard', () => {
     http.expectOne('/api/admin/stats').flush(null, fail);
     http.expectOne('/actuator/health').flush({ status: 'UP' });
     http.expectOne('/api/admin/posts').flush(null, fail);
+    http.expectOne('/api/admin/logins').flush(null, fail);
     http.expectOne((r) => r.url === '/api/admin/messages').flush(null, fail);
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.error')?.textContent).toContain('Could not');
+    expect(fixture.nativeElement.textContent).toContain('Could not load logins');
+    expect(fixture.nativeElement.textContent).not.toContain('None recorded yet');
   });
 });
