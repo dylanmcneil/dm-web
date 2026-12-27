@@ -1,5 +1,6 @@
 package com.dylanmcneil.web.post;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
@@ -27,9 +28,11 @@ import java.util.regex.Pattern;
  * crawlers read the HTML without running JavaScript, so tags the Angular app sets in the browser never reach them,
  * and every shared post would otherwise preview as the home page.
  * <p>
- * Only published posts get their own tags. A draft gets index.html unchanged (the admin's preview still works and
- * nothing about it leaks), and a slug with no post gets it with a 404 status, which the app still renders as its
- * "That post doesn't exist" page.
+ * Only published posts get their own tags. A draft's page is index.html unchanged, so nothing about the draft is in
+ * it, and its status is 404 to everyone but the admin, as for a slug with no post. A visitor therefore cannot tell
+ * a draft from a missing post by guessing its slug (slugs come from titles), just as {@code GET /api/posts/{slug}}
+ * answers 404 for a draft. The app renders the page either way: the admin's preview, or its "That post doesn't
+ * exist" page.
  */
 @Controller
 public class BlogPageController {
@@ -61,11 +64,12 @@ public class BlogPageController {
 	}
 
 	@GetMapping(path = "/blog/{slug}", produces = MediaType.TEXT_HTML_VALUE)
-	public ResponseEntity<String> post(@PathVariable String slug) {
+	public ResponseEntity<String> post(@PathVariable String slug, HttpServletRequest request) {
 		String page = index();
 		Optional<Post> post = posts.findBySlug(slug);
+		boolean visible = post.filter(p -> p.isPublished() || request.isUserInRole("ADMIN")).isPresent();
 		ResponseEntity.BodyBuilder response = ResponseEntity
-				.status(post.isPresent() ? HttpStatus.OK : HttpStatus.NOT_FOUND)
+				.status(visible ? HttpStatus.OK : HttpStatus.NOT_FOUND)
 				.contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
 				// As index.html itself (SpaWebConfig): revalidate, so an edited post's tags show at once
 				.cacheControl(CacheControl.noCache());
