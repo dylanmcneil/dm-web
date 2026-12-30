@@ -141,7 +141,7 @@ dependencies {
 	constraints {
 		// Compression codecs kafka-clients brings in; raise past versions with known CVEs (Trivy gate)
 		implementation('at.yawk.lz4:lz4-java:1.16.0') { because 'CVE-2026-106451' }
-		implementation('org.xerial.snappy:snappy-java:1.1.10.12') { because 'CVE-2026-108106, CVE-2026-93451' }
+		implementation('org.xerial.snappy:snappy-java:1.1.10.13') { because 'CVE-2026-108106, CVE-2026-93451' }
 	}
 }
 
